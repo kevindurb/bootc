@@ -53,6 +53,14 @@ jobs:
     with:
       image: family-macbook
 
+  m1-macbook:
+    needs: [dev-scripts]
+    uses: ./.github/workflows/reusable-build.yml
+    secrets: inherit
+    with:
+      image: m1-macbook
+      arch: linux/arm64
+
   steamdeck:
     needs: [dev-scripts]
     uses: ./.github/workflows/reusable-build.yml

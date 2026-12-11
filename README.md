@@ -32,6 +32,7 @@ task qemu:qemu-x86_64
 | `workstation` | Kinoite | KDE desktop environment |
 | `htpc` | Kinoite | Plasma Bigscreen TV shell with NVIDIA 580 LTS (Pascal) |
 | `tablet` | Kinoite | Touch device with fingerprint/camera |
+| `m1-macbook` | Asahi Kinoite | Apple Silicon dev laptop (bare metal via Asahi) |
 | `steamdeck` | Bazzite | Gaming-optimized |
 | `router` | uCore | DHCP/DNS server with dnsmasq |
 | `k8s-node` | uCore | Kubernetes node with k3s |
@@ -41,8 +42,8 @@ task qemu:qemu-x86_64
 ## SSH post-quantum key exchange
 
 The Kinoite-based images (including `workstation`, `htpc`, `tablet`,
-`macbook`, and `family-macbook`), `steamdeck`, and `ci-runner` enforce
-post-quantum-only SSH key exchange for both the server and the client via
+`macbook`, `family-macbook`, and `m1-macbook`), `steamdeck`, and `ci-runner`
+enforce post-quantum-only SSH key exchange for both the server and the client via
 `/etc/ssh/sshd_config.d/30-pq-kex.conf` and
 `/etc/ssh/ssh_config.d/30-pq-kex.conf`:
 
@@ -75,6 +76,32 @@ Host legacy-host
 
 Command-line options and user configuration take precedence over the
 system-wide drop-in, so the override applies only to the host you name.
+
+## Installing on an Apple Silicon Mac
+
+`m1-macbook` is built for `linux/arm64` on top of the
+[Fedora Asahi Remix Atomic Desktops](https://github.com/fedora-asahi-remix-atomic-desktops/images)
+Kinoite image (the Asahi boot chain and GPU drivers are required on Apple
+Silicon). There is no bootc installer ISO for Apple Silicon, so installation
+is a rebase onto an existing Asahi install:
+
+1. Install Fedora Asahi Remix (the Kinoite variant) on the Mac with the
+   [Asahi installer](https://asahilinux.org/fedora/).
+2. Boot into it, then switch to this image:
+
+   ```bash
+   sudo bootc switch quay.io/kevindurb/m1-macbook:latest
+   sudo systemctl reboot
+   ```
+
+   Or equivalently: `sudo rpm-ostree rebase ostree-image-signed:registry:quay.io/kevindurb/m1-macbook:latest`
+
+3. If the new deployment fails to boot, select the previous deployment from
+   the boot menu, or run `sudo bootc rollback` once booted.
+
+The image tracks the Asahi project's Fedora release support (currently F44),
+so it may trail the x86_64 images. Like the other images it is signed with
+the repo's cosign key (`cosign.pub`).
 
 ## Pull Pre-built Images
 

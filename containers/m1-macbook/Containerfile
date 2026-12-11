@@ -1,0 +1,19 @@
+# Apple Silicon (M1) bare-metal image: same dev setup as the workstation
+# image, but based on the Fedora Asahi Remix Atomic Desktops Kinoite image
+# because the Apple boot chain and GPU drivers are Asahi-specific.
+# Install Fedora Asahi Remix first, then `bootc switch` to this image.
+FROM quay.io/fedora-asahi-remix-atomic-desktops/kinoite:44
+
+COPY --from=ghcr.io/kevindurb/dev-scripts:latest / /tmp
+
+RUN /tmp/install-dev-base.sh
+RUN /tmp/uninstall-firefox.sh
+
+RUN dnf5 install --assumeyes \
+  waydroid \
+  plasma-discover-rpm-ostree \
+  && dnf5 clean all
+
+COPY overlay/ /
+
+RUN bootc container lint
