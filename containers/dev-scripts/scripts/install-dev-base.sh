@@ -21,8 +21,9 @@ dnf5 install --assumeyes dnf5-plugins
 # Some base images (e.g. the Asahi Kinoite image) ship Fedora's ffmpeg-free,
 # which conflicts with RPM Fusion's ffmpeg. Swap it out first so the install
 # below doesn't fail; a no-op on bases that already carry RPM Fusion's ffmpeg.
+# --allowerasing lets the swap pull out the matching lib*-free packages too.
 if rpm -q ffmpeg-free &>/dev/null; then
-  dnf5 swap --assumeyes ffmpeg-free ffmpeg
+  dnf5 swap --assumeyes --allowerasing ffmpeg-free ffmpeg
 fi
 
 dnf5 install --assumeyes \
