@@ -1,0 +1,37 @@
+# Rootless linux-voice-assistant for the `ha-assist` user (uid 1000).
+# Admin-provided per-user quadlet (/etc/containers/systemd/users/<uid>/),
+# managed by the user manager of uid 1000, using that user's podman storage
+# and XDG_RUNTIME_DIR.
+[Unit]
+Description=Linux Voice Assistant (Home Assistant voice satellite)
+After=pipewire.socket pipewire-pulse.socket wireplumber.service
+Wants=pipewire.socket pipewire-pulse.socket wireplumber.service
+
+[Container]
+Image=ghcr.io/ohf-voice/linux-voice-assistant:latest
+Network=host
+AddDevice=/dev/snd
+GroupAdd=audio
+AddCapability=SYS_NICE
+Volume=%t:%t:Z
+Volume=ha-assist-config:/app/configuration
+Volume=ha-assist-wakewords:/app/wakewords
+Volume=/etc/localtime:/etc/localtime:ro
+Volume=/etc/timezone:/etc/timezone:ro
+Environment=LVA_COMPOSE_VERSION=2
+EnvironmentFile=/etc/ha-assist/assist.env
+AutoUpdate=registry
+HealthCmd=pgrep -f linux_voice_assistant
+HealthInterval=30s
+HealthTimeout=5s
+HealthRetries=3
+HealthStartPeriod=90s
+
+[Service]
+# First pull of the LVA image on a slow SD card can take a long time.
+TimeoutStartSec=900
+Restart=always
+RestartSec=5
+
+[Install]
+WantedBy=default.target

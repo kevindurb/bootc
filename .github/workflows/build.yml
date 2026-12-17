@@ -20,6 +20,14 @@ permissions:
   id-token: write
 
 jobs:
+  ha-assist:
+    needs: []
+    uses: ./.github/workflows/reusable-build.yml
+    secrets: inherit
+    with:
+      image: ha-assist
+      arch: linux/arm64
+
   ci-runner:
     uses: ./.github/workflows/reusable-build.yml
     secrets: inherit

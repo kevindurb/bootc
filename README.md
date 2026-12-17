@@ -31,6 +31,7 @@ task qemu:qemu-x86_64
 |-------|------|---------|
 | `workstation` | Kinoite | KDE desktop environment |
 | `htpc` | Kinoite | Plasma Bigscreen TV shell with NVIDIA 580 LTS (Pascal) |
+| `ha-assist` | fedora-bootc (arm64) | Headless Raspberry Pi voice satellite for Home Assistant ([details](containers/ha-assist/README.md)) |
 | `tablet` | Kinoite | Touch device with fingerprint/camera |
 | `m1-macbook` | Asahi Kinoite | Apple Silicon dev laptop (bare metal via Asahi) |
 | `steamdeck` | Bazzite | Gaming-optimized |
