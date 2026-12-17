@@ -1,4 +1,4 @@
-FROM quay.io/fedora/fedora-bootc:44@sha256:889c186a70ef44881d950936a5096c353a3700f909579d436a796deeadbc8ef2
+FROM quay.io/fedora/fedora-bootc:44@sha256:1119f20a6cc2d531fbf4398de70557da42f02b71692e4aad144ed75621f9a3e5
 
 # Base tooling for CI jobs: podman/buildah for image builds, git/git-lfs for
 # checkouts, make/jq for common workflow steps. cloud-init consumes the
