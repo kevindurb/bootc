@@ -1,0 +1,29 @@
+# Partition layout for the Raspberry Pi 4 raw image: DOS (MBR) table with a
+# FAT16 ESP as the first partition (part_type 06), then /boot, then root.
+# Appended to blueprint.toml by `just build-ha-assist-image pi4`.
+[customizations.disk]
+type = "dos"
+
+[[customizations.disk.partitions]]
+type = "plain"
+part_type = "06"
+mountpoint = "/boot/efi"
+fs_type = "vfat"
+label = "EFI-SYSTEM"
+minsize = "256 MiB"
+
+[[customizations.disk.partitions]]
+type = "plain"
+part_type = "83"
+mountpoint = "/boot"
+fs_type = "ext4"
+label = "boot"
+minsize = "1 GiB"
+
+[[customizations.disk.partitions]]
+type = "plain"
+part_type = "83"
+mountpoint = "/"
+fs_type = "ext4"
+label = "root"
+minsize = "2 GiB"

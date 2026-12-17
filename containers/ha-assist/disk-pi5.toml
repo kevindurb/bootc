@@ -1,0 +1,26 @@
+# Partition layout for the Raspberry Pi 5 raw image: GPT with a vfat ESP,
+# then /boot, then root. Appended to blueprint.toml by
+# `just build-ha-assist-image pi5`.
+[customizations.disk]
+type = "gpt"
+
+[[customizations.disk.partitions]]
+type = "plain"
+mountpoint = "/boot/efi"
+fs_type = "vfat"
+label = "EFI-SYSTEM"
+minsize = "512 MiB"
+
+[[customizations.disk.partitions]]
+type = "plain"
+mountpoint = "/boot"
+fs_type = "ext4"
+label = "boot"
+minsize = "1 GiB"
+
+[[customizations.disk.partitions]]
+type = "plain"
+mountpoint = "/"
+fs_type = "ext4"
+label = "root"
+minsize = "2 GiB"
