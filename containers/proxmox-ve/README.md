@@ -13,6 +13,7 @@ in-place package mutation.
   `/var` persists (holds `/var/lib/pve-cluster`)
 - **ZFS**: intended for guest disks (PVE `zfspool` storage), **not** for the
   hypervisor root
+- **Tailscale**: installed from the official Tailscale apt repo (`pkgs.tailscale.com`, `sid` suite); `tailscaled` is enabled but the node is **not** enrolled — join a tailnet with an operator-run `tailscale up` (no key is baked into the image)
 - **Networking**: `ifupdown2` + `/etc/network/interfaces` with a `vmbr0`
   bridge (replaces the base image's netplan/systemd-networkd)
 
@@ -51,6 +52,20 @@ Notes on what the build does and why:
   $NOTIFY_SOCKET`).
 - chrony is enabled and `systemd-timesyncd` masked (Debian enables timesyncd
   by default; two NTP clients are worse than one).
+- The official Tailscale apt repo (`https://pkgs.tailscale.com/stable/debian`,
+  `sid` suite — no `trixie`-specific dependencies, matches the unstable
+  base) is added with its keyring pinned by sha256 at build time
+  (`sid.noarmor.gpg`, sha256 `3e03dacf222698c60b8e2f990b809ca1b3e104de127767864284e6c228f1fb39`,
+  key fingerprint `2596 A99E AAB3 3821 893C 0A79 458C A832 957F 5868`,
+  Tailscale Inc. package repository signing key). If the key ever rotates,
+  the build fails loudly; update the checksum deliberately. Tailscale ships
+  no trixie-specific packages, so no suite pin is needed.
+- `tailscaled.service` is enabled but the node is **not** enrolled in any
+  tailnet: no auth key is baked into the image. Join at deploy time with
+  `sudo tailscale up` (add `--advertise-tags=...` etc. as appropriate for
+  your tailnet). Node state persists in `/var/lib/tailscale` across reboots,
+  upgrades, and rollbacks. To use, for example, an ephemeral auth key passed
+  at `tailscale up` time, keep it out of the image and out of git.
 
 Lint (verified in this tree):
 
@@ -120,6 +135,22 @@ iface vmbr0 inet static
 
 then `ifreload -a`.
 
+### Tailscale (optional remote access)
+
+The image ships `tailscaled` (enabled, not enrolled). To join the node to a
+tailnet:
+
+```console
+$ sudo tailscale up            # add --advertise-tags=tag:... etc. as needed
+```
+
+No auth key is baked into the image; pass one at `tailscale up` time
+(e.g. `--auth-key=file:/run/...`) if you want non-interactive enrollment.
+Node state persists in `/var/lib/tailscale` across reboots, upgrades, and
+rollbacks. `tailscale0` is independent of `vmbr0`; the PVE firewall does not
+need to know about it. Check enrollment with `tailscale status`
+(`Logged out.` until enrolled).
+
 ## Accepted risks
 
 This image is a **lab/evaluation** build. The following are known and
@@ -154,10 +185,22 @@ accepted:
 | Base image (pulled 2026-12-21) | `ghcr.io/bootcrew/debian-bootc:latest` @ `sha256:95e8d57037b9c44d8061121d718b53a43e369c96dd536fe01b5234ac8d9066a0` (created 2026-12-21, linux/amd64) |
 | dpkg-db stage base | `debian:unstable-20261218` (snapshot `20261218T000000Z`; matches the base image's apt snapshot) |
 | PVE archive keyring | `proxmox-archive-keyring-trixie.gpg` (bookworm+trixie keys), sha256 `136673be77aba35dcce385b28737689ad64fd785a797e57897589aed08db6e45` (verified at build time via `ADD --checksum`) |
+| Tailscale repo keyring | `sid.noarmor.gpg` (Tailscale Inc. package repository signing key, fingerprint `2596 A99E AAB3 3821 893C 0A79 458C A832 957F 5868`), sha256 `3e03dacf222698c60b8e2f990b809ca1b3e104de127767864284e6c228f1fb39` (verified at build time via `ADD --checksum`); repo `https://pkgs.tailscale.com/stable/debian` (suite `sid`) |
 | Verified image | `ae5b2dfccf0d91fb01f694980633c577bd2e2422a0604d3df29fa1ebb6634b8a` (`sha256:36a95dfa4c358e8eaaefeede1c915069011027123823cc00e6f552d93ea749af`, built 2026-12-21) |
 | Debian package set | unstable @ 2026-12-18 snapshot (from base) + PVE trixie (proxmox-ve 9.3.0, pve-manager 9.3.1, proxmox-kernel 7.0.14-35-pve) |
 
 ## Build verification (2026-12-21)
+
+Tailscale addition (rebuilt 2026-12-21, not boot-tested): the image builds,
+`bootc container lint` exits 0 (same 2 expected warnings), the build log
+shows `sid InRelease` fetched from `pkgs.tailscale.com` and
+`tailscale 1.106.6` installed from it, `apt-cache policy tailscale` shows
+`Candidate: 1.106.6` from `pkgs.tailscale.com`, `dpkg -l tailscale` shows
+the package installed, and `systemctl is-enabled tailscaled.service` →
+`enabled`. The QEMU boot test was **not** re-run for the Tailscale addition;
+`tailscale status` on a booted node and tailnet enrollment remain unverified.
+The rebuilt image carries kernel `7.0.14-36-pve` (the `-35` references below
+are from the earlier verified build).
 
 Verified on this checkout, in QEMU/KVM (OVMF, q35, 4 vCPU, 8 GB RAM,
 `-enable-kvm`), booting the raw disk image produced by the commands above

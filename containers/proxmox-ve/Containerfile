@@ -70,6 +70,21 @@ RUN printf 'Types: deb\nURIs: http://deb.debian.org/debian\nSuites: trixie\nComp
         > /etc/apt/preferences.d/trixie-perl \
     && apt-get update
 
+# Tailscale apt repository: official repo, sid suite (matches the unstable
+# base). Official keyring download; sha256 verified at build time.
+#   https://pkgs.tailscale.com/stable/debian/sid.noarmor.gpg
+#   sha256: 3e03dacf222698c60b8e2f990b809ca1b3e104de127767864284e6c228f1fb39
+#   key fingerprint: 2596 A99E AAB3 3821 893C 0A79 458C A832 957F 5868
+#   (Tailscale Inc. package repository signing key)
+ADD --checksum=sha256:3e03dacf222698c60b8e2f990b809ca1b3e104de127767864284e6c228f1fb39 \
+    https://pkgs.tailscale.com/stable/debian/sid.noarmor.gpg \
+    /usr/share/keyrings/tailscale-archive-keyring.gpg
+RUN chmod 0644 /usr/share/keyrings/tailscale-archive-keyring.gpg
+RUN printf 'Types: deb\nURIs: https://pkgs.tailscale.com/stable/debian\nSuites: sid\nComponents: main\nSigned-By: /usr/share/keyrings/tailscale-archive-keyring.gpg\n' \
+    > /etc/apt/sources.list.d/tailscale.sources \
+    && apt-get update \
+    && DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends tailscale
+
 # --- Task 3.1: neutralize Proxmox's bootloader management BEFORE any PVE
 # package is installed. The base image boots via bootc (composefs/systemd-boot
 # style kernels in /usr/lib/modules); Proxmox's hooks would try to copy
@@ -210,7 +225,7 @@ RUN DEBIAN_FRONTEND=noninteractive apt-get install -y --allow-downgrades --no-in
 
 # --- Task 6.2: enable PVE services for first boot. chrony replaces the
 # timesyncd the base image enables.
-RUN systemctl enable pveproxy.service pvedaemon.service pve-cluster.service \
+RUN systemctl enable pveproxy.service pvedaemon.service pve-cluster.service tailscaled.service \
     && systemctl mask systemd-timesyncd.service
 
 # --- Cleanup to keep the image close to bootc expectations (lint-clean):
