@@ -11,8 +11,8 @@
 
 ## 3. Verify the build
 
-- [ ] 3.1 Commit on a branch, push, and confirm the `ci-runner / Build and push image` job goes green in the resulting Build workflow run (previously failing with `manifest unknown`). Verify the pushed `ghcr.io/kevindurb/ci-runner:latest` digest is cosign-signed per the existing workflow.
-- [ ] 3.2 Close Renovate PR #71 ("Update quay.io/fedora/fedora-bootc:44 Docker digest") as obsolete once this lands (Renovate may auto-close it).
+- [x] 3.1 Commit on a branch, push, and confirm the `ci-runner / Build and push image` job goes green in the resulting Build workflow run (previously failing with `manifest unknown`). Verify the pushed `ghcr.io/kevindurb/ci-runner:latest` digest is cosign-signed per the existing workflow.
+- [x] 3.2 Close Renovate PR #71 ("Update quay.io/fedora/fedora-bootc:44 Docker digest") as obsolete once this lands (Renovate may auto-close it).
 
 ## Workflow follow-up
 

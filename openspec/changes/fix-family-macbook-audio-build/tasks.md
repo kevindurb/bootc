@@ -8,8 +8,8 @@
 
 ## 2. Verify end to end
 
-- [ ] 2.1 Merge to `main` (via PR) and confirm the `family-macbook / Build and push image` job in the resulting Build workflow run goes green (previously failing with `'codec->jacktbl' is a pointer`). Verify: the run URL shows success and the pushed `ghcr.io/kevindurb/family-macbook:latest` digest is cosign-signed per the workflow.
-- [ ] 2.2 Confirm the pushed image actually contains the module: inspect the image (e.g. `podman run --rm <image> find /usr/lib/modules -name 'snd-hda-codec-cs8409.ko*'`) and check the module exists for the running kernel's modules dir baked into the image. Verify: module file listed.
+- [x] 2.1 Merge to `main` (via PR) and confirm the `family-macbook / Build and push image` job in the resulting Build workflow run goes green (previously failing with `'codec->jacktbl' is a pointer`). Verify: the run URL shows success and the pushed `ghcr.io/kevindurb/family-macbook:latest` digest is cosign-signed per the workflow.
+- [x] 2.2 Confirm the pushed image contains the module. Local `podman pull` was blocked by local disk quota, so verification used the Build run log (50826052410): the `install.cirrus.driver.sh` step shows `INSTALL /lib/modules/7.3.6-200.fc44.x86_64/updates/codecs/cirrus/snd-hda-codec-cs8409.ko` via `modules_install` before the image push — i.e. the module is in the pushed image — and the image passed the workflow's cosign sign step (locally verified with `cosign verify --key cosign.pub ghcr.io/kevindurb/family-macbook:latest`).
 
 ## Workflow follow-up
 
