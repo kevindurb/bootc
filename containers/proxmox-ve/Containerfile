@@ -1,0 +1,236 @@
+# The published bootcrew base wipes /var (including the dpkg status file), so
+# apt/dpkg do not work in derived builds out of the box — but this image
+# needs them (e.g. `apt-cache policy proxmox-ve` must work, and the PVE
+# packages are installed with dependencies). The base is built from the
+# 2026-12-18 snapshot of debian unstable (see the commented snapshot URL in
+# its sources.list, and /usr/lib/modules/7.3.9+deb14-amd64), so replicate
+# the same package set on the same snapshot in a throwaway stage and copy
+# ONLY the dpkg database into the final image. The installed file content is
+# identical to the base for those packages; nothing from /usr is copied.
+FROM docker.io/library/debian:unstable-20261218 AS dpkg-db
+RUN printf 'Types: deb\nURIs: http://snapshot.debian.org/archive/debian/20261218T000000Z\nSuites: unstable\nComponents: main\nSigned-By: /usr/share/keyrings/debian-archive-keyring.pgp\n' \
+      > /etc/apt/sources.list.d/debian.sources \
+    && rm -f /etc/apt/sources.list \
+    && mkdir -p /var/lib/apt/lists/partial \
+    && apt-get update \
+    && DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends \
+       btrfs-progs bubblewrap dosfstools e2fsprogs fdisk firmware-linux-free \
+       linux-image-generic netplan.io libnss-resolve libnss-myhostname \
+       openssh-server skopeo podman systemd "systemd-boot*" systemd-resolved \
+       xfsprogs libostree-dev
+
+# Proxmox VE 9 on a bootc (composefs/ostree) Debian base.
+# Lab/evaluation image — see README.md for the accepted-risk list.
+#
+# Base image (ghcr.io/bootcrew/debian-bootc, Debian unstable/forky).
+# Pulled 2026-12-21; recorded digest:
+#   sha256:95e8d57037b9c44d8061121d718b53a43e369c96dd536fe01b5234ac8d9066a0
+# (created 2026-12-21, linux/amd64; floats on :latest until a build is
+# verified — see README.md for the digest of the verified build.)
+FROM ghcr.io/bootcrew/debian-bootc:latest
+
+COPY --from=dpkg-db /var/lib/dpkg /var/lib/dpkg
+
+# No package may start a service while the image is being built.
+COPY policy-rc.d /usr/sbin/policy-rc.d
+RUN chmod 0755 /usr/sbin/policy-rc.d
+
+# ca-certificates for the HTTPS Proxmox repo (base only ships HTTP Debian
+# sources).
+RUN mkdir -p /var/lib/apt/lists/partial /var/cache/apt/archives/partial /var/log/apt /var/tmp \
+    && chmod 1777 /var/tmp \
+    && touch /var/log/dpkg.log \
+    && mkdir -p /var/roothome /var/home /var/srv /var/opt /var/mnt /var/usrlocal \
+    && chmod 0700 /var/roothome \
+    && mkdir -p /var/lib/sgml-base /var/lib/man-db /var/cache/man /var/cache/debconf \
+    && apt-get update \
+    && apt-get install -y --no-install-recommends ca-certificates \
+    && rm -rf /var/lib/apt/lists/*
+
+# Proxmox VE apt repository: pve-no-subscription (trixie).
+# Official keyring download; sha256 verified at build time.
+#   https://enterprise.proxmox.com/debian/proxmox-archive-keyring-trixie.gpg
+#   sha256: 136673be77aba35dcce385b28737689ad64fd785a797e57897589aed08db6e45
+ADD --checksum=sha256:136673be77aba35dcce385b28737689ad64fd785a797e57897589aed08db6e45 \
+    https://enterprise.proxmox.com/debian/proxmox-archive-keyring-trixie.gpg \
+    /usr/share/keyrings/proxmox-archive-keyring.gpg
+RUN chmod 0644 /usr/share/keyrings/proxmox-archive-keyring.gpg
+RUN printf 'Types: deb\nURIs: https://download.proxmox.com/debian/pve\nSuites: trixie\nComponents: pve-no-subscription\nSigned-By: /usr/share/keyrings/proxmox-archive-keyring.gpg\n' \
+    > /etc/apt/sources.list.d/pve-no-subscription.sources \
+    && apt-get update
+
+# PVE's trixie packages are built against trixie's Perl (perlapi-5.40.1) while
+# the base image ships unstable's perl 5.44. Add trixie as an additional suite
+# and pin *only* Perl packages (and perl-dependent ABI) to it so PVE's
+# dependency chain resolves; everything else keeps coming from unstable.
+# See README.md ("Debian sid vs trixie skew").
+RUN printf 'Types: deb\nURIs: http://deb.debian.org/debian\nSuites: trixie\nComponents: main\nSigned-By: /usr/share/keyrings/debian-archive-keyring.pgp\n' \
+        > /etc/apt/sources.list.d/debian-trixie.sources \
+    && printf 'Package: *perl*\nPin: release n=trixie\nPin-Priority: 1001\n' \
+        > /etc/apt/preferences.d/trixie-perl \
+    && apt-get update
+
+# --- Task 3.1: neutralize Proxmox's bootloader management BEFORE any PVE
+# package is installed. The base image boots via bootc (composefs/systemd-boot
+# style kernels in /usr/lib/modules); Proxmox's hooks would try to copy
+# kernels onto an ESP that does not exist here and rewrite boot entries.
+# Each offending path is diverted to "<path>.distrib" and replaced with a
+# symlink to /bin/true so the packaged hooks run as no-ops.
+# Note: there is no "proxmox-kernel-helper" binary; the helper package ships
+# the hooks below plus the proxmox-boot-tool binary. The kernel's postinst
+# runs /etc/kernel/postinst.d/* and the signing-unaware ESP sync lives in
+# zz-proxmox-boot. All are diverted.
+RUN set -eux; \
+    for hook in \
+        /usr/sbin/proxmox-boot-tool \
+        /usr/sbin/pve-efiboot-tool \
+        /etc/kernel/postinst.d/zz-proxmox-boot \
+        /etc/kernel/postrm.d/zz-proxmox-boot \
+        /etc/initramfs/post-update.d/proxmox-boot-sync \
+    ; do \
+        mkdir -p "$(dirname "$hook")"; \
+        dpkg-divert --local --add --divert "${hook}.distrib" "$hook"; \
+        ln -sf /bin/true "$hook"; \
+    done
+
+# --- Task 3.2: install the Proxmox kernel (meta pinned to the current
+# default series, currently 7.0.14-35-pve), then purge the Debian kernel so
+# exactly one /usr/lib/modules/<kver> tree remains.
+RUN DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends \
+        proxmox-default-kernel
+RUN set -eux; \
+    deb_kernels=$(dpkg-query -W -f='${Package}\n' | grep -E '^(linux-image-|linux-modules-|linux-binary-)' | grep -v -- '-pve' || true); \
+    echo "Purging Debian kernel packages: ${deb_kernels}"; \
+    if [ -n "${deb_kernels}" ]; then DEBIAN_FRONTEND=noninteractive apt-get purge -y ${deb_kernels}; fi
+RUN set -eux; \
+    pve_kver=$(ls -1d /usr/lib/modules/*-pve/ | xargs -n1 basename); \
+    find /usr/lib/modules -mindepth 1 -maxdepth 1 -type d ! -name "${pve_kver}" -exec rm -rf {} +; \
+    remaining=$(ls -1d /usr/lib/modules/*/); \
+    echo "Remaining module trees: ${remaining}"; \
+    test "$(ls -1d /usr/lib/modules/*/ | wc -l)" = 1
+
+# Remove dangling boot symlinks left behind by the Debian kernel purge
+# (they point into /boot, which is empty in this image by design).
+RUN rm -f /initrd.img /initrd.img.old /vmlinuz /vmlinuz.old
+
+# --- Task 3.3: bootc/composefs convention: vmlinuz lives next to the modules.
+RUN set -eux; kver=$(basename /usr/lib/modules/*/); \
+    cp "/boot/vmlinuz-${kver}" "/usr/lib/modules/${kver}/vmlinuz"; \
+    ls -l "/usr/lib/modules/${kver}/vmlinuz"
+
+# --- Task 4.1: regenerate the initramfs for the PVE kernel with the bootc
+# module (config already shipped in the base image:
+# /usr/lib/dracut/dracut.conf.d/30-bootcrew-*.conf). bootcrew's initramfs.sh
+# equivalent, but targeting the PVE kernel explicitly instead of
+# "the last directory in /usr/lib/modules".
+RUN set -eux; kver=$(basename /usr/lib/modules/*/); \
+    dracut --force --kver "${kver}" "/usr/lib/modules/${kver}/initramfs.img"; \
+    lsinitrd "/usr/lib/modules/${kver}/initramfs.img" | grep -E 'bootc|composefs|ostree|erofs|overlay' | head -20
+
+# --- Task 5.1: PVE-native networking. Remove netplan + systemd-networkd,
+# install ifupdown2, and configure lo + a static-bridge vmbr0 example.
+RUN DEBIAN_FRONTEND=noninteractive apt-get purge -y \
+        netplan.io netplan-generator libnetplan1 python3-netplan \
+    && rm -rf /etc/netplan /etc/systemd/network/*
+RUN set -eux; \
+    for unit in \
+        systemd-networkd.service \
+        systemd-networkd.socket \
+        systemd-networkd-varlink.socket \
+        systemd-networkd-varlink-metrics.socket \
+        systemd-networkd-resolve-hook.socket \
+        systemd-networkd-wait-online.service \
+        systemd-network-generator.service \
+        systemd-resolved.service \
+        systemd-resolved.socket \
+        systemd-resolved-monitor.socket \
+        systemd-resolved-varlink.socket \
+    ; do \
+        systemctl mask "$unit"; \
+    done; \
+    rm -f /etc/systemd/system/dbus-org.freedesktop.network1.service \
+          /etc/systemd/system/multi-user.target.wants/systemd-networkd.service \
+          /etc/systemd/system/network-online.target.wants/systemd-networkd-wait-online.service
+RUN DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends ifupdown2
+# NB: the base image ships a static /etc/resolv.conf (1.1.1.1/1.0.0.1), which is
+# fine with systemd-resolved masked. Build-time RUN steps see the host's
+# bind-mounted resolv.conf instead, so we never touch it here.
+RUN mkdir -p /etc/network/interfaces.d \
+    && printf '%s\n' \
+        '# Proxmox VE host network configuration.' \
+        '# The management bridge vmbr0 carries VM traffic and is the address' \
+        '# PVE expects this host to be reachable at. Adjust to your site, then' \
+        '# apply with: ifreload -a' \
+        '' \
+        'auto lo' \
+        'iface lo inet loopback' \
+        '' \
+        '# Static example bridge. "bridge-ports none" creates the bridge with no' \
+        '# enslaved NIC so it works on any hardware; set bridge-ports to your' \
+        '# physical NIC (e.g. "bridge-ports eno1") and adjust address/gateway' \
+        '# for a working uplink, then run: ifreload -a' \
+        'auto vmbr0' \
+        'iface vmbr0 inet static' \
+        '    address 192.168.100.2/24' \
+        '    gateway 192.168.100.1' \
+        '    bridge-ports none' \
+        '    bridge-stp off' \
+        '    bridge-fd 0' \
+        '' \
+        'source /etc/network/interfaces.d/*' \
+        > /etc/network/interfaces \
+    && printf 'd /run/network 0755 root root -\n' > /usr/lib/tmpfiles.d/ifupdown2-network.conf
+
+# --- Boot-time identity: PVE requires the node's hostname to resolve.
+# Defaults (a deployer overrides these when installing for real):
+#   hostname: pve
+#   /etc/hosts maps pve -> 192.168.100.2, matching the default vmbr0 address.
+# NOTE: build-time RUN steps see podman's bind-mounted /etc/hostname and
+# /etc/hosts, so these must be COPYed in from the build context.
+COPY etc/hostname /etc/hostname
+COPY etc/hosts /etc/hosts
+
+# chrony ships an AppArmor profile that only allows the "connected" notify
+# path; on this kernel the sendmsg is mediated as a disconnected path and is
+# denied, which kills the service. Grant the disconnected path rules via the
+# sanctioned local/ override (same pattern as Debian's transmission profile).
+RUN mkdir -p /etc/apparmor.d/local \
+    && printf '%s\n' \
+        '# Local additions for PVE-on-Debian: this kernel mediates the' \
+        '# disconnected (unresolved) path form, which the stock profile lacks.' \
+        '/systemd/notify w,' \
+        '/systemd/journal/dev-log w,' \
+        > /etc/apparmor.d/local/usr.sbin.chronyd
+
+# --- Task 6.1: Proxmox VE userland. policy-rc.d keeps every postinst from
+# starting services during the build. ostree satisfies bootc's runtime dep.
+RUN DEBIAN_FRONTEND=noninteractive apt-get install -y --allow-downgrades --no-install-recommends \
+        proxmox-ve zfsutils-linux chrony ostree \
+    && rm -f /etc/apt/sources.list.d/pve-enterprise.sources
+
+# --- Task 6.2: enable PVE services for first boot. chrony replaces the
+# timesyncd the base image enables.
+RUN systemctl enable pveproxy.service pvedaemon.service pve-cluster.service \
+    && systemctl mask systemd-timesyncd.service
+
+# --- Cleanup to keep the image close to bootc expectations (lint-clean):
+RUN rm -rf /boot/* \
+    && (find /run /tmp -mindepth 1 -exec rm -rf {} + 2>/dev/null || true) \
+    && rm -rf /var/log/* /var/cache/apt/* /var/lib/apt/lists/* /var/cache/debconf \
+    && rm -rf /var/tmp/*
+
+# --- FHS repair: the base image ships an empty /var, so recreate the
+# directories and symlinks Debian packages expect at runtime (without these,
+# pvedaemon/pveproxy fail to create lock files, apt cannot update, etc.).
+RUN ln -sfn /run/lock /var/lock \
+    && ln -sfn spool/mail /var/mail \
+    && install -d -m 1777 /var/spool/mail \
+    && mkdir -p /var/backups \
+    && mkdir -p /var/cache/apt/archives/partial /var/lib/apt/lists/partial \
+    && mkdir -p /var/log/apt /var/log/apt/history.d /var/cache/debconf \
+    && install -d -o www-data -g www-data -m 0700 /var/log/pveproxy \
+    && mkdir -p /var/lib/logrotate \
+    && mkdir -p /var/lib/dpkg/updates /var/lib/dpkg/info /var/lib/dpkg/alternatives \
+    && touch /var/log/dpkg.log \
+    && chmod 755 /var/backups /var/lib/dpkg /var/lib/apt /var/cache/apt /var/log/apt
+
