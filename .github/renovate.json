@@ -1,5 +1,6 @@
 {
   "$schema": "https://docs.renovatebot.com/renovate-schema.json",
+  "pinDigests": false,
   "extends": ["config:recommended", ":automergeMinor", ":disableRateLimiting"],
   "automergeType": "pr",
   "automergeStrategy": "merge-commit",
