@@ -3,7 +3,7 @@
 # Audio runs in PipeWire/WirePlumber as user services of the dedicated
 # `ha-assist` user (uid 1000, linger enabled); LVA runs as a rootless podman
 # quadlet for that user. See README.md.
-FROM quay.io/fedora/fedora-bootc:44
+FROM quay.io/fedora/fedora-bootc:46
 
 RUN dnf5 install --assumeyes \
       pipewire \
