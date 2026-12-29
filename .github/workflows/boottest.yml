@@ -1,0 +1,46 @@
+name: Boot Test
+
+on:
+  schedule:
+    # Weekly, after the scheduled weekly image build (Sunday 10:05 UTC).
+    - cron: '30 10 * * 0'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  packages: read
+
+jobs:
+  boottest:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - image: debian-trixie
+          - image: proxmox-ve
+          - image: guest
+          - image: kinoite
+            disk_gb: 20
+          - image: macbook
+            disk_gb: 20
+          - image: family-macbook
+            disk_gb: 20
+          - image: htpc
+            disk_gb: 20
+          - image: tablet
+            disk_gb: 20
+          - image: workstation
+            disk_gb: 20
+          - image: steamdeck
+            disk_gb: 20
+          - image: ha-assist
+            arch: arm64
+            runner: ubuntu-24.04-arm
+    uses: ./.github/workflows/reusable-boottest.yml
+    with:
+      image: ${{ matrix.image }}
+      arch: ${{ matrix.arch || 'x86_64' }}
+      runner: ${{ matrix.runner || 'ubuntu-latest' }}
+      disk_gb: ${{ matrix.disk_gb || 12 }}
+      memory_mb: ${{ matrix.memory_mb || 4096 }}
+    secrets: inherit

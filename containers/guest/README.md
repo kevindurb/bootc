@@ -61,9 +61,10 @@ Automated: the homelab repo's CI (`.github/workflows/test.yml` in
 and converges the real guest playbooks against it on every relevant PR —
 that is the standing verification for this image.
 
-Manual smoke test: adapt `.github/workflows/pve-boottest.yml` in this repo
-(same disk-install + QEMU recipe, substituting the `guest` image); boot
-with a NoCloud seed (cloud-init user-data with an SSH key), then check
-`systemctl is-system-running`, SSH in, and confirm `tailscale status`
+Manual smoke test: use `.github/workflows/reusable-boottest.yml` (or read
+`boottest.yml` for how the `guest` leg runs) — same disk-install + QEMU
+recipe. For a cloud-init smoke test, boot with a NoCloud seed (cloud-init
+user-data with an SSH key), then check `systemctl is-system-running`, SSH
+in, and confirm `tailscale status`
 reports `Logged out`. The result is recorded in the `guest-image` OpenSpec
 change.

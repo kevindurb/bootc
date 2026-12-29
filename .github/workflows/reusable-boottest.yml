@@ -1,0 +1,206 @@
+name: Reusable Boot Test
+
+# Boots ghcr.io/kevindurb/<image>:latest under QEMU and asserts a minimal
+# health bar: SSH answers, systemd reports running|degraded, no failed units.
+# See tests/boottest/README.md for the fixture contract.
+
+on:
+  workflow_call:
+    inputs:
+      image:
+        description: image name (ghcr.io/kevindurb/<image>:latest)
+        type: string
+        required: true
+      runner:
+        description: runner label
+        type: string
+        default: ubuntu-latest
+      arch:
+        description: x86_64 or arm64
+        type: string
+        default: x86_64
+      disk_gb:
+        description: raw disk size in GiB
+        type: number
+        default: 12
+      memory_mb:
+        description: guest memory in MiB
+        type: number
+        default: 4096
+
+permissions:
+  contents: read
+  packages: read
+
+jobs:
+  boottest:
+    runs-on: ${{ inputs.runner }}
+    timeout-minutes: 60
+    env:
+      IMAGE: ${{ inputs.image }}
+      ARCH: ${{ inputs.arch }}
+      SERIAL_LOG: /var/tmp/boottest-serial.log
+      RAW: /var/tmp/boottest.raw
+      SSH_KEY: /var/tmp/boottest_key
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v6
+
+      - name: Install dependencies
+        run: |
+          set -eux
+          sudo apt-get update
+          if [ "$ARCH" = "arm64" ]; then
+            sudo apt-get install -y podman buildah qemu-system-arm qemu-efi-aarch64
+          else
+            sudo apt-get install -y podman buildah qemu-system-x86 ovmf
+          fi
+          sudo apt-get install -y qemu-utils e2fsprogs fdisk dosfstools util-linux openssh-client curl
+
+      - name: Login to ghcr.io
+        run: echo "${{ secrets.GITHUB_TOKEN }}" | sudo podman login ghcr.io -u "${{ github.actor }}" --password-stdin
+
+      - name: Create test SSH key
+        run: ssh-keygen -t ed25519 -N '' -f "$SSH_KEY"
+
+      - name: Build test image
+        run: |
+          set -euxo pipefail
+          ctx=$(mktemp -d /tmp/boottest-ctx.XXXXXX)
+          DOCKERFILE="$ctx.Dockerfile"
+          have_overlay=0
+          if [ -d "tests/boottest/${IMAGE}/overlay" ]; then
+            cp -a "tests/boottest/${IMAGE}/overlay/." "$ctx/"
+            have_overlay=1
+          fi
+          {
+            printf 'FROM ghcr.io/kevindurb/%s:latest\n' "$IMAGE"
+            if [ "$have_overlay" = 1 ]; then
+              printf 'COPY . /\n'
+            fi
+            printf '%s\n' \
+              'RUN set -e; \' \
+              '  if systemctl enable sshd.service 2>/dev/null; then exit 0; fi; \' \
+              '  if systemctl enable ssh.service 2>/dev/null; then exit 0; fi; \' \
+              '  echo "ERROR: neither sshd.service nor ssh.service exists in this image; add an overlay that installs openssh-server" >&2; \' \
+              '  exit 1'
+          } > "$DOCKERFILE"
+          sudo podman build -f "$DOCKERFILE" -t "localhost/boottest-${IMAGE}" "$ctx"
+
+      - name: Install image to raw disk
+        run: |
+          set -euxo pipefail
+          truncate -s "${{ inputs.disk_gb }}G" "$RAW"
+          DEV=$(sudo losetup -fP --show "$RAW")
+          printf 'label: gpt\nsize=1GiB, type=U\ntype=L\n' | sudo sfdisk "$DEV"
+          sleep 1
+          sudo mkfs.vfat -F32 -n ESP "${DEV}p1"
+          sudo mkfs.ext4 -q -O verity -L rootfs "${DEV}p2"
+          MNT=/var/mnt/boottest
+          sudo mkdir -p "$MNT"
+          sudo mount "${DEV}p2" "$MNT"
+          sudo mkdir -p "$MNT/boot/efi"
+          sudo mount "${DEV}p1" "$MNT/boot/efi"
+          sudo podman run --rm --privileged --pid=host --net=host \
+            -v "$MNT":/sysroot:Z -v /var/tmp:/data:Z \
+            "localhost/boottest-${IMAGE}" bootc install to-filesystem \
+            --root-ssh-authorized-keys "/data/$(basename "$SSH_KEY").pub" \
+            --karg console=tty0 --karg console=ttyS0,115200n8 \
+            --bootloader systemd /sysroot
+          sudo sync
+          sudo umount "$MNT/boot/efi"
+          sudo umount "$MNT"
+          sudo losetup -d "$DEV"
+
+      - name: Free container storage before booting
+        run: sudo podman rmi "localhost/boottest-${IMAGE}" || true
+
+      - name: Boot and wait for SSH
+        run: |
+          set -euxo pipefail
+          ssh_opts=(-o StrictHostKeyChecking=no -o UserKnownHostsFile=/dev/null -o BatchMode=yes -o ConnectTimeout=5 -i "$SSH_KEY" -p 8122 root@127.0.0.1)
+          if [ "$ARCH" = "arm64" ]; then
+            CODE=/usr/share/AAVMF/AAVMF_CODE.fd
+            VARS=/usr/share/AAVMF/AAVMF_VARS.fd
+          elif [ -f /usr/share/OVMF/OVMF_CODE_4M.fd ]; then
+            CODE=/usr/share/OVMF/OVMF_CODE_4M.fd
+            VARS=/usr/share/OVMF/OVMF_VARS_4M.fd
+          else
+            CODE=/usr/share/OVMF/OVMF_CODE.fd
+            VARS=/usr/share/OVMF/OVMF_VARS.fd
+          fi
+          cp "$VARS" /var/tmp/boottest-OVMF_VARS.fd
+          if [ -w /dev/kvm ]; then
+            ACCEL_X86=kvm; CPU_X86=qemu64; ACCEL_ARM=kvm; CPU_ARM=host
+          else
+            echo "::warning::/dev/kvm not available, falling back to TCG (slow)"
+            ACCEL_X86=tcg,thread=multi; CPU_X86=qemu64; ACCEL_ARM=tcg,thread=multi; CPU_ARM=max
+          fi
+          if [ "$ARCH" = "arm64" ]; then
+            qemu-system-aarch64 -machine virt,accel=${ACCEL_ARM} -cpu "$CPU_ARM" -m ${{ inputs.memory_mb }} -smp 2 \
+              -drive if=pflash,format=raw,readonly=on,file="$CODE" \
+              -drive if=pflash,format=raw,file=/var/tmp/boottest-OVMF_VARS.fd \
+              -drive file="$RAW",format=raw,if=virtio \
+              -netdev user,id=n0,hostfwd=tcp::8122-:22 -device virtio-net-pci,netdev=n0 \
+              -display none -serial file:"$SERIAL_LOG" -daemonize
+          else
+            qemu-system-x86_64 -machine q35 -accel "$ACCEL_X86" -cpu "$CPU_X86" -m ${{ inputs.memory_mb }} -smp 2 \
+              -drive if=pflash,format=raw,readonly=on,file="$CODE" \
+              -drive if=pflash,format=raw,file=/var/tmp/boottest-OVMF_VARS.fd \
+              -drive file="$RAW",format=raw,if=virtio \
+              -netdev user,id=n0,hostfwd=tcp::8122-:22 -device virtio-net-pci,netdev=n0 \
+              -display none -serial file:"$SERIAL_LOG" -daemonize
+          fi
+          for i in $(seq 1 120); do
+            if ssh "${ssh_opts[@]}" true 2>/dev/null; then
+              echo "guest reachable over SSH after $((i * 5))s"
+              exit 0
+            fi
+            sleep 5
+          done
+          echo "::error::guest did not become reachable over SSH within 10 minutes"
+          tail -300 "$SERIAL_LOG" || true
+          exit 1
+
+      - name: Common boot bar
+        run: |
+          set -euxo pipefail
+          ssh_cmd=(ssh -o StrictHostKeyChecking=no -o UserKnownHostsFile=/dev/null -o BatchMode=yes -i "$SSH_KEY" -p 8122 root@127.0.0.1)
+          for i in $(seq 1 60); do
+            state=$("${ssh_cmd[@]}" 'systemctl is-system-running 2>/dev/null || true')
+            echo "systemd state: $state"
+            case "$state" in
+              running|degraded) break ;;
+            esac
+            sleep 5
+          done
+          "${ssh_cmd[@]}" 'systemctl is-system-running | grep -qE "running|degraded"'
+          "${ssh_cmd[@]}" 'test -z "$(systemctl --failed --no-legend)"'
+
+      - name: Per-image verification
+        run: |
+          set -euxo pipefail
+          if [ -f "tests/boottest/${IMAGE}/verify.sh" ]; then
+            ssh -o StrictHostKeyChecking=no -o UserKnownHostsFile=/dev/null -o BatchMode=yes \
+              -i "$SSH_KEY" -p 8122 root@127.0.0.1 'bash -s' < "tests/boottest/${IMAGE}/verify.sh"
+          else
+            echo "no tests/boottest/${IMAGE}/verify.sh; common bar only"
+          fi
+
+      - name: Power off guest
+        if: always()
+        run: |
+          ssh -o StrictHostKeyChecking=no -o UserKnownHostsFile=/dev/null -o BatchMode=yes -o ConnectTimeout=5 \
+            -i "$SSH_KEY" -p 8122 root@127.0.0.1 poweroff || true
+
+      - name: Dump serial log on failure
+        if: failure()
+        run: tail -300 "$SERIAL_LOG" || true
+
+      - name: Upload serial log
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: boottest-serial-${{ inputs.image }}
+          path: ${{ env.SERIAL_LOG }}
+          retention-days: 7
