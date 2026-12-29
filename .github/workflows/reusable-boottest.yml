@@ -141,7 +141,7 @@ jobs:
             ACCEL_X86=tcg,thread=multi; CPU_X86=qemu64; ACCEL_ARM=tcg,thread=multi; CPU_ARM=max
           fi
           if [ "$ARCH" = "arm64" ]; then
-            qemu-system-aarch64 -machine virt,accel=${ACCEL_ARM} -cpu "$CPU_ARM" -m ${{ inputs.memory_mb }} -smp 2 \
+            qemu-system-aarch64 -machine virt -accel "$ACCEL_ARM" -cpu "$CPU_ARM" -m ${{ inputs.memory_mb }} -smp 2 \
               -drive if=pflash,format=raw,readonly=on,file="$CODE" \
               -drive if=pflash,format=raw,file=/var/tmp/boottest-OVMF_VARS.fd \
               -drive file="$RAW",format=raw,if=virtio \
@@ -179,7 +179,12 @@ jobs:
             sleep 5
           done
           "${ssh_cmd[@]}" 'systemctl is-system-running | grep -qE "running|degraded"'
-          "${ssh_cmd[@]}" 'test -z "$(systemctl --failed --no-legend)"'
+          failed=$("${ssh_cmd[@]}" 'systemctl --failed --no-legend' || true)
+          if [ -n "$failed" ]; then
+            echo "failed units:"
+            echo "$failed"
+            exit 1
+          fi
 
       - name: Per-image verification
         run: |
