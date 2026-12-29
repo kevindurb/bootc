@@ -187,7 +187,7 @@ accepted:
 
 | Item | Value |
 |---|---|
-| Base image (used for the 2026-12-29 rebase) | `ghcr.io/kevindurb/debian-trixie:latest` (built from this repository, `containers/debian-trixie/`; see its README for build details, upstream provenance, and the ostree-from-source note). Local verification builds used `localhost/debian-trixie:local-amd64` until CI publishes the amd64 base. |
+| Base image (published 2026-12-29) | `ghcr.io/kevindurb/debian-trixie:latest` @ `sha256:910ddd6a96224817519afe1a4d4493980e1a367ec2c54eb8d619eecff5ba4b58` (linux/amd64; signed with the repo cosign key; built from this repository — see `containers/debian-trixie/`) |
 | PVE archive keyring | `proxmox-archive-keyring-trixie.gpg` (bookworm+trixie keys), sha256 `136673be77aba35dcce385b28737689ad64fd785a797e57897589aed08db6e45` (verified at build time via `ADD --checksum`) |
 | Tailscale repo keyring | `sid.noarmor.gpg` (Tailscale Inc. package repository signing key, fingerprint `2596 A99E AAB3 3821 893C 0A79 458C A832 957F 5868`), sha256 `3e03dacf222698c60b8e2f990b809ca1b3e104de127767864284e6c228f1fb39` (verified at build time via `ADD --checksum`); repo `https://pkgs.tailscale.com/stable/debian` (suite `sid`) |
 | Debian package set | Debian 13 (trixie) end to end — base, PVE 9 packages (`proxmox-ve`, `pve-manager`, `proxmox-kernel`) from `pve-no-subscription`, `tailscale` from the Tailscale `sid` suite — no cross-release pinning, no foreign-release packages. |

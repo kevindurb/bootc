@@ -26,6 +26,14 @@ jobs:
     with:
       image: debian-trixie
 
+  proxmox-ve:
+    needs: [debian-trixie]
+    uses: ./.github/workflows/reusable-build.yml
+    secrets: inherit
+    with:
+      image: proxmox-ve
+      maximize-build-space: true
+
   ha-assist:
     needs: []
     uses: ./.github/workflows/reusable-build.yml

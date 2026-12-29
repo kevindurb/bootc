@@ -8,12 +8,12 @@
 ## 2. Publish and CI
 
 - [x] 2.1 Add a `debian-trixie` job to `.github/workflows/build.yml` calling `reusable-build.yml` (image `debian-trixie`, default linux/amd64).
-- [ ] 2.2 Confirm the workflow publishes `ghcr.io/kevindurb/debian-trixie:{latest,<date>,<sha>}` signed with the existing cosign key (via a real CI run after merge).
+- [x] 2.2 Confirm the workflow publishes `ghcr.io/kevindurb/debian-trixie:{latest,<date>,<sha>}` signed with the existing cosign key (via a real CI run after merge).
 - [ ] 2.3 Smoke-boot the published base in QEMU (OVMF; confirm multi-user, composefs root, `/var` writable, `dpkg -l` works); record results in the README.
 
 ## 3. Rebase the PVE image
 
-- [ ] 3.1 `containers/proxmox-ve/Containerfile`: `FROM ghcr.io/kevindurb/debian-trixie:latest`; delete the `dpkg-db` stage, the `debian-trixie.sources`, the `trixie-perl` preferences, the perl-pin comment block, `--allow-downgrades`, and the stale kernel-version comment; simplify the dpkg-cache cleanup accordingly.
+- [x] 3.1 `containers/proxmox-ve/Containerfile`: `FROM ghcr.io/kevindurb/debian-trixie:latest`; delete the `dpkg-db` stage, the `debian-trixie.sources`, the `trixie-perl` preferences, the perl-pin comment block, `--allow-downgrades`, and the stale kernel-version comment; simplify the dpkg-cache cleanup accordingly.
 - [ ] 3.2 `containers/proxmox-ve/README.md`: update base references, provenance (base image digest, drop the sid/trixie skew accepted-risk, drop the `-35`/`-36` skew), build instructions, and Tailscale verification status.
 - [ ] 3.3 Rebuild `localhost/proxmox-ve`; verify build log shows trixie-only resolution with no downgrades (`apt-get` output), `dpkg -l` inside the image, and `bootc container lint` exit 0.
 - [ ] 3.4 Full QEMU boot test of the rebased image (fresh install to raw disk): multi-user, `pveversion` on the PVE kernel, web UI on 8006, `modprobe zfs`, `vmbr0` UP, `systemctl --failed` empty, `tailscaled` enabled; update README with the new verification (this also covers the previously boot-untested Tailscale build).
