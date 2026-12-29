@@ -20,4 +20,4 @@
 
 ## 4. Follow-ups (not this repo)
 
-- [ ] 4.1 Note to the `force-ssh-pq-kex` change: task 2.1 and the spec delta/proposal/design reference `ci-runner`; drop those references when that change is next touched. Do not edit that change here.
+- [x] 4.1 Note to the `force-ssh-pq-kex` change: task 2.1 and the spec delta/proposal/design reference `ci-runner`; drop those references when that change is next touched. Do not edit that change here. (Noted in PR #75 and the proposal Impact section.)
