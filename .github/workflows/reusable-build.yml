@@ -10,10 +10,6 @@ on:
         description: architecture to build
         type: string
         default: linux/amd64
-      maximize-build-space:
-        description: maximize build space
-        type: boolean
-        default: false
   workflow_call:
     inputs:
       image:
@@ -23,10 +19,6 @@ on:
         description: architecture to build
         type: string
         default: linux/amd64
-      maximize-build-space:
-        description: maximize build space
-        type: boolean
-        default: false
 
 jobs:
   build-images:
@@ -41,11 +33,6 @@ jobs:
     steps:
       - name: Checkout
         uses: actions/checkout@v6
-
-      - name: Maximize build space
-        continue-on-error: true
-        uses: ublue-os/remove-unwanted-software@v9
-        if: inputs.maximize-build-space == true
 
       - name: Install Podman and Buildah
         run: sudo apt update && sudo apt install -y buildah podman

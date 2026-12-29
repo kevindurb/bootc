@@ -32,7 +32,6 @@ jobs:
     secrets: inherit
     with:
       image: proxmox-ve
-      maximize-build-space: true
 
   ha-assist:
     needs: []
@@ -82,7 +81,6 @@ jobs:
     uses: ./.github/workflows/reusable-build.yml
     secrets: inherit
     with:
-      maximize-build-space: true
       image: steamdeck
 
   htpc:
@@ -90,7 +88,6 @@ jobs:
     uses: ./.github/workflows/reusable-build.yml
     secrets: inherit
     with:
-      maximize-build-space: true
       image: htpc
 
   tablet:
