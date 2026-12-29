@@ -102,7 +102,7 @@ jobs:
             test -z "$(systemctl --failed --no-legend)"
             uname -r | grep -q pve
             pveversion
-            ip -o link show vmbr0
+            ip -o link show enp0s2
             modprobe zfs
             zpool --version
             systemctl is-active --quiet pveproxy pvedaemon pve-cluster pvestatd
