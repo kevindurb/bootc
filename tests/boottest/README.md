@@ -55,11 +55,18 @@ Executed over SSH as root after the common bar passes:
 ## Adding an image
 
 1. Add it to the matrix in `.github/workflows/boottest.yml` (with `arch`,
-   `runner`, `disk_gb`, `memory_mb` if the defaults do not fit).
+   `runner`, `disk_gb`, `memory_mb`, `bootloader` if the defaults do not fit).
 2. If it needs boot-time tweaks, add `overlay/`; if it needs image-specific
-   assertions, add `verify.sh`.
+   assertions, add `verify.sh`; for units that cannot succeed in CI, add
+   `ignore-units`.
 3. Images that cannot boot under QEMU (`m1-macbook`) or are not bootable
    (`dev-scripts`, `iso`) stay out of the matrix — note why in the matrix entry.
+
+To iterate on a single leg without running the whole matrix:
+
+```sh
+gh workflow run boottest.yml --field only=steamdeck
+```
 
 ## Debugging a failing leg
 
