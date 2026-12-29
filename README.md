@@ -43,7 +43,7 @@ task qemu:qemu-x86_64
 ## SSH post-quantum key exchange
 
 The Kinoite-based images (including `workstation`, `htpc`, `tablet`,
-`macbook`, `family-macbook`, and `m1-macbook`), `steamdeck`, and `ci-runner`
+`macbook`, `family-macbook`, and `m1-macbook`) and `steamdeck`
 enforce post-quantum-only SSH key exchange for both the server and the client via
 `/etc/ssh/sshd_config.d/30-pq-kex.conf` and
 `/etc/ssh/ssh_config.d/30-pq-kex.conf`:
