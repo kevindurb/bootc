@@ -66,6 +66,11 @@ jobs:
         with:
           oci: false
           squash: false
+          layers: true
+          extra-args: |
+            --cache-from=ghcr.io/${{ github.repository_owner }}/buildcache-${{ inputs.image }}
+            --cache-to=ghcr.io/${{ github.repository_owner }}/buildcache-${{ inputs.image }}
+            --cache-ttl=72h
           context: ./containers/${{inputs.image}}
           containerfiles: |
             ./containers/${{inputs.image}}/Containerfile

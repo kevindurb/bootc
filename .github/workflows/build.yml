@@ -20,21 +20,80 @@ permissions:
   id-token: write
 
 jobs:
+  changes:
+    runs-on: ubuntu-latest
+    outputs:
+      debian-trixie: ${{ steps.paths.outputs.debian-trixie }}
+      proxmox-ve: ${{ steps.paths.outputs.proxmox-ve }}
+      ha-assist: ${{ steps.paths.outputs.ha-assist }}
+      dev-scripts: ${{ steps.paths.outputs.dev-scripts }}
+      kinoite: ${{ steps.paths.outputs.kinoite }}
+      macbook: ${{ steps.paths.outputs.macbook }}
+      family-macbook: ${{ steps.paths.outputs.family-macbook }}
+      m1-macbook: ${{ steps.paths.outputs.m1-macbook }}
+      steamdeck: ${{ steps.paths.outputs.steamdeck }}
+      htpc: ${{ steps.paths.outputs.htpc }}
+      tablet: ${{ steps.paths.outputs.tablet }}
+      workstation: ${{ steps.paths.outputs.workstation }}
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          fetch-depth: 0
+      - id: paths
+        run: |
+          set -euo pipefail
+          changed='__ALL__'
+          if [ "${{ github.event_name }}" = "push" ]; then
+            before='${{ github.event.before }}'
+            if [ "$before" != "0000000000000000000000000000000000000000" ] && git rev-parse --verify --quiet "${before}^{commit}" >/dev/null; then
+              changed="$(git diff --name-only "$before" "${{ github.sha }}")"
+            fi
+          fi
+          printf 'changed files:\n%s\n' "$changed"
+          match() { [ "$changed" = "__ALL__" ] && return 0; printf '%s\n' "$changed" | grep -qE "$1"; }
+          bool() { if match "$1"; then echo true; else echo false; fi; }
+          WF=$(bool '^\.github/workflows/')
+          DEV0=$(bool '^containers/dev-scripts/')
+          DEB=$(bool '^containers/debian-trixie/')
+          KIN0=$(bool '^containers/kinoite/')
+          true_if_any() { for v in "$@"; do [ "$v" = true ] && { echo true; return; }; done; echo false; }
+          DEV=$(true_if_any "$WF" "$DEV0")
+          DEB=$(true_if_any "$WF" "$DEB")
+          KIN=$(true_if_any "$WF" "$DEV0" "$KIN0")
+          {
+            echo "debian-trixie=$DEB"
+            echo "proxmox-ve=$(true_if_any "$DEB" "$(bool '^containers/proxmox-ve/')")"
+            echo "ha-assist=$(true_if_any "$WF" "$(bool '^containers/ha-assist/')")"
+            echo "dev-scripts=$DEV"
+            echo "kinoite=$KIN"
+            echo "macbook=$(true_if_any "$KIN" "$(bool '^containers/macbook/')")"
+            echo "family-macbook=$(true_if_any "$KIN" "$(bool '^containers/family-macbook/')")"
+            echo "m1-macbook=$(true_if_any "$DEV" "$(bool '^containers/m1-macbook/')")"
+            echo "steamdeck=$(true_if_any "$DEV" "$(bool '^containers/steamdeck/')")"
+            echo "htpc=$(true_if_any "$KIN" "$(bool '^containers/htpc/')")"
+            echo "tablet=$(true_if_any "$KIN" "$(bool '^containers/tablet/')")"
+            echo "workstation=$(true_if_any "$KIN" "$(bool '^containers/workstation/')")"
+          } >> "$GITHUB_OUTPUT"
+
   debian-trixie:
+    needs: [changes]
+    if: ${{ always() && !cancelled() && !failure() && (github.event_name != 'push' || needs.changes.outputs.debian-trixie == 'true') }}
     uses: ./.github/workflows/reusable-build.yml
     secrets: inherit
     with:
       image: debian-trixie
 
   proxmox-ve:
-    needs: [debian-trixie]
+    needs: [changes, debian-trixie]
+    if: ${{ always() && !cancelled() && !failure() && (github.event_name != 'push' || needs.changes.outputs.proxmox-ve == 'true') }}
     uses: ./.github/workflows/reusable-build.yml
     secrets: inherit
     with:
       image: proxmox-ve
 
   ha-assist:
-    needs: []
+    needs: [changes]
+    if: ${{ always() && !cancelled() && !failure() && (github.event_name != 'push' || needs.changes.outputs.ha-assist == 'true') }}
     uses: ./.github/workflows/reusable-build.yml
     secrets: inherit
     with:
@@ -42,34 +101,40 @@ jobs:
       arch: linux/arm64
 
   dev-scripts:
+    needs: [changes]
+    if: ${{ always() && !cancelled() && !failure() && (github.event_name != 'push' || needs.changes.outputs.dev-scripts == 'true') }}
     uses: ./.github/workflows/reusable-build.yml
     secrets: inherit
     with:
       image: dev-scripts
 
   kinoite:
-    needs: [dev-scripts]
+    needs: [changes, dev-scripts]
+    if: ${{ always() && !cancelled() && !failure() && (github.event_name != 'push' || needs.changes.outputs.kinoite == 'true') }}
     uses: ./.github/workflows/reusable-build.yml
     secrets: inherit
     with:
       image: kinoite
 
   macbook:
-    needs: [kinoite]
+    needs: [changes, kinoite]
+    if: ${{ always() && !cancelled() && !failure() && (github.event_name != 'push' || needs.changes.outputs.macbook == 'true') }}
     uses: ./.github/workflows/reusable-build.yml
     secrets: inherit
     with:
       image: macbook
 
   family-macbook:
-    needs: [kinoite]
+    needs: [changes, kinoite]
+    if: ${{ always() && !cancelled() && !failure() && (github.event_name != 'push' || needs.changes.outputs.family-macbook == 'true') }}
     uses: ./.github/workflows/reusable-build.yml
     secrets: inherit
     with:
       image: family-macbook
 
   m1-macbook:
-    needs: [dev-scripts]
+    needs: [changes, dev-scripts]
+    if: ${{ always() && !cancelled() && !failure() && (github.event_name != 'push' || needs.changes.outputs.m1-macbook == 'true') }}
     uses: ./.github/workflows/reusable-build.yml
     secrets: inherit
     with:
@@ -77,28 +142,32 @@ jobs:
       arch: linux/arm64
 
   steamdeck:
-    needs: [dev-scripts]
+    needs: [changes, dev-scripts]
+    if: ${{ always() && !cancelled() && !failure() && (github.event_name != 'push' || needs.changes.outputs.steamdeck == 'true') }}
     uses: ./.github/workflows/reusable-build.yml
     secrets: inherit
     with:
       image: steamdeck
 
   htpc:
-    needs: [kinoite]
+    needs: [changes, kinoite]
+    if: ${{ always() && !cancelled() && !failure() && (github.event_name != 'push' || needs.changes.outputs.htpc == 'true') }}
     uses: ./.github/workflows/reusable-build.yml
     secrets: inherit
     with:
       image: htpc
 
   tablet:
-    needs: [kinoite]
+    needs: [changes, kinoite]
+    if: ${{ always() && !cancelled() && !failure() && (github.event_name != 'push' || needs.changes.outputs.tablet == 'true') }}
     uses: ./.github/workflows/reusable-build.yml
     secrets: inherit
     with:
       image: tablet
 
   workstation:
-    needs: [kinoite]
+    needs: [changes, kinoite]
+    if: ${{ always() && !cancelled() && !failure() && (github.event_name != 'push' || needs.changes.outputs.workstation == 'true') }}
     uses: ./.github/workflows/reusable-build.yml
     secrets: inherit
     with:
