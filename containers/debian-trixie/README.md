@@ -40,13 +40,22 @@ Notes:
 
 ```console
 $ podman run --rm localhost/debian-trixie bootc container lint
-$ podman run --rm localhost/debian-trixie sh -c 'dpkg --audit && dpkg -l | tail -1 && apt-get update && bootc --version'
+$ podman run --rm localhost/debian-trixie sh -c 'dpkg --audit && dpkg -l | wc -l && apt-get update && bootc --version'
 ```
 
 Expected lint result: `Checks passed: 11`, 3 warnings (non-empty `/run` and
 `/tmp` from package postinst, `_ssh` group without a sysusers.d entry, and
 `/var` content without tmpfiles.d — all inherited from Debian packages and
 also present upstream).
+
+Verified on 2026-12-29 on both arm64 and amd64 (native, KVM):
+`bootc container lint` passes (11 checks), `dpkg -l` lists 335 packages,
+`apt-get update` succeeds and hits only trixie/trixie-updates/trixie-security,
+`bootc install to-filesystem` to a raw disk boots to `graphical.target` with
+`/` on composefs (`verity=require`), `/var` on ext4,
+`systemctl is-system-running` → `running`, `dpkg`/`apt` work inside the
+installed system, and `bootc status` shows the composefs deployment with
+systemd-boot as bootloader.
 
 ## Boot test
 

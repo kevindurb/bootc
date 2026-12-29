@@ -84,6 +84,19 @@ built from source (`composefs-1.0.8.tar.xz`, sha256-pinned, meson). Both link
 into `/ostree-root/usr` and land in the final image; the distro's
 `ostree`/`libostree-dev` are not installed.
 
+### D3a. Composefs backend, not ostree backend
+
+`bootc install` supports two backends. The image installs the composefs
+backend: `/usr/lib/composefs/setup-root-conf.toml` (empty = upstream
+defaults) marks it composefs-native, and `/usr/lib/ostree/prepare-root.conf`
+(inherited from upstream's rootfs script) was removed because its presence
+forces the legacy ostree backend, where systemd-boot is unsupported. The
+composefs path mounts `/` as erofs+composefs with `verity=require` and a
+persistent ext4 `/var` — verified end-to-end on aarch64 (install, boot,
+`systemctl is-system-running` → `running`). The composefs backend has no
+bootupd requirement for systemd-boot; bootupd (v0.4.1, source build) is still
+in the image for the ostree/grub fallback path and for Fedora-parity.
+
 ### D3. Preserve `/var/lib/dpkg` in the base (the one deliberate deviation)
 
 Upstream `bootc-rootfs.sh` does `rm -rf /var`, which is why the PVE image
