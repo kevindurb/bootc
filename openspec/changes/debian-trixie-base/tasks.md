@@ -9,12 +9,12 @@
 
 - [x] 2.1 Add a `debian-trixie` job to `.github/workflows/build.yml` calling `reusable-build.yml` (image `debian-trixie`, default linux/amd64).
 - [x] 2.2 Confirm the workflow publishes `ghcr.io/kevindurb/debian-trixie:{latest,<date>,<sha>}` signed with the existing cosign key (via a real CI run after merge).
-- [x] 2.3 Smoke-boot the base in QEMU (OVMF; confirm multi-user, composefs root, `/var` writable, `dpkg -l` works); record results in the README. (arm64/HVF rehearsal passed 2026-12-29: installs via the composefs backend, boots to multi-user, / on composefs, dpkg healthy; amd64 run pending CI rebuild.)
+- [x] 2.3 Smoke-boot the base in QEMU (OVMF; confirm multi-user, composefs root, `/var` writable, `dpkg -l` works); record results in the README. Verified on both arm64 (HVF) and amd64 (KVM, dev host): install via the composefs backend, boots to multi-user, `/` on composefs with `verity=require`, dpkg/apt healthy.
 
 ## 3. Rebase the PVE image
 
 - [x] 3.1 `containers/proxmox-ve/Containerfile`: `FROM ghcr.io/kevindurb/debian-trixie:latest`; delete the `dpkg-db` stage, the `debian-trixie.sources`, the `trixie-perl` preferences, the perl-pin comment block, `--allow-downgrades`, and the stale kernel-version comment; simplify the dpkg-cache cleanup accordingly.
-- [ ] 3.2 `containers/proxmox-ve/README.md`: update base references, provenance (base image digest, drop the sid/trixie skew accepted-risk, drop the `-35`/`-36` skew), build instructions, and Tailscale verification status.
+- [x] 3.2 `containers/proxmox-ve/README.md`: update base references, provenance (base image digest, drop the sid/trixie skew accepted-risk, drop the `-35`/`-36` skew), build instructions, and Tailscale verification status.
 - [x] 3.3 Rebuild `localhost/proxmox-ve` on the rebased image: build log shows trixie-only resolution with no downgrades, `dpkg --audit` clean, `bootc container lint` exits 0 (12 checks passed).
 - [x] 3.4 (local amd64 build on dev host, KVM, 2026-12-29) Full QEMU boot test of the rebased image (fresh install to raw disk): booted to `multi-user`/`graphical` target, `systemctl is-system-running` → `running`, no failed units, `uname -r` → `7.0.14-37-pve`, `pveversion` → `pve-manager/9.3.1/... (running kernel: 7.0.14-37-pve)`, root on composefs (`verity=require`), `vmbr0` present (test variant with slirp NIC), ZFS module loads (`zfs-2.4.4-pve1`), web UI returns HTTP 200 on :8006, `tailscaled` enabled, dpkg healthy (692 packages). Note: `-cpu host` does not boot the PVE kernel here — QEMU must run with `-cpu qemu64`. Base image smoke-tested the same way; published `ghcr.io/kevindurb/proxmox-ve:latest` is built by CI from the same source. Boot-test now automated weekly via `.github/workflows/pve-boottest.yml`.
 - [x] 3.5 Update the PVE image's accepted-risk list: remove the sid/trixie skew entry; note trixie-trixie is now single-release.
