@@ -187,21 +187,41 @@ accepted:
 
 | Item | Value |
 |---|---|
-| Base image (published 2026-12-29) | `ghcr.io/kevindurb/debian-trixie:latest` @ `sha256:910ddd6a96224817519afe1a4d4493980e1a367ec2c54eb8d619eecff5ba4b58` (linux/amd64; signed with the repo cosign key; built from this repository — see `containers/debian-trixie/`) |
+| Base image | `ghcr.io/kevindurb/debian-trixie:latest` (linux/amd64, signed with the repo cosign key, rebuilt weekly and on relevant commits — see the image's `org.opencontainers.image.revision` label for the exact commit; built from this repository, see `containers/debian-trixie/`) |
 | PVE archive keyring | `proxmox-archive-keyring-trixie.gpg` (bookworm+trixie keys), sha256 `136673be77aba35dcce385b28737689ad64fd785a797e57897589aed08db6e45` (verified at build time via `ADD --checksum`) |
 | Tailscale repo keyring | `sid.noarmor.gpg` (Tailscale Inc. package repository signing key, fingerprint `2596 A99E AAB3 3821 893C 0A79 458C A832 957F 5868`), sha256 `3e03dacf222698c60b8e2f990b809ca1b3e104de127767864284e6c228f1fb39` (verified at build time via `ADD --checksum`); repo `https://pkgs.tailscale.com/stable/debian` (suite `sid`) |
 | Debian package set | Debian 13 (trixie) end to end — base, PVE 9 packages (`proxmox-ve`, `pve-manager`, `proxmox-kernel`) from `pve-no-subscription`, `tailscale` from the Tailscale `sid` suite — no cross-release pinning, no foreign-release packages. |
 
 ## Build verification
 
-_Status as of 2026-12-29: the `debian-trixie` base image builds and passes
-`bootc container lint` (arm64, locally) with dpkg/apt functional and trixie-only
-apt sources. The amd64 build of the base runs in CI — qemu-user emulation on
-the arm64 dev host segfaults rustc, so local amd64 builds are not possible.
-The amd64 PVE rebuild and its boot test have **not** been run yet; they happen
-once CI publishes the amd64 base. The 2026-12-21 verification below applied to
-the pre-rebase image (Debian unstable base) and is retained for historical
-context only._
+_Status as of 2026-12-29 (post-rebase onto `debian-trixie`): the rebased
+image builds clean (no downgrades, all resolution within trixie + PVE),
+`bootc container lint` passes, and the result boots and runs under
+QEMU/KVM — see the base-image README for the base boot test. The 2026-12-21
+verification below applies to the pre-rebase image and is retained for
+historical context only._
+
+Verified on this checkout, in QEMU/KVM (OVMF, q35, 2 vCPU, 4 GB RAM,
+`-accel kvm -cpu qemu64` — note the PVE kernel does not boot with `-cpu
+host` on this machine), booting the raw disk image produced by the commands
+in "Deploy / boot test" below (boot-tested via a throwaway test variant
+identical except for `/etc/network/interfaces` and `/etc/hosts` pointing at
+the QEMU NIC/subnet, and an SSH public key injected at install time via
+`--root-ssh-authorized-keys`):
+
+- `systemctl is-system-running` → `running`; `systemctl --failed` empty
+- `uname -r` → `7.0.14-37-pve` (exactly one `/usr/lib/modules/<kver>` tree)
+- `pveversion` → `pve-manager/9.3.1/(…) (running kernel: 7.0.14-37-pve)`
+- `pveproxy`, `pvedaemon`, `pve-cluster`, `pvestatd`, `pve-firewall`,
+  `chrony`, `tailscaled` all `active`
+- root `/` on composefs (`verity=require`), `/var` on ext4
+- `modprobe zfs` succeeds; `zpool --version` → `zfs-2.4.4-pve1`
+- `https://localhost:8006/` returns HTTP 200 (PVE web UI; self-signed cert)
+- `dpkg -l` lists 692 packages; `dpkg --audit` clean
+
+A weekly automated boot test runs in CI (`.github/workflows/pve-boottest.yml`),
+booting `ghcr.io/kevindurb/proxmox-ve:latest` with the same procedure and
+asserting the above.
 
 ### Historical: verification of the pre-rebase image (2026-12-21, superseded)
 
