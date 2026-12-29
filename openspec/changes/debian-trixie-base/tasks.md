@@ -1,0 +1,25 @@
+## 1. Base image recipe
+
+- [x] 1.1 Vendor bootcrew's `debian/Containerfile` and `shared/{build.sh,initramfs.sh,bootc-rootfs.sh}` into `containers/debian-trixie/`, with provenance headers naming the upstream repo and commit; adapt only: base image `debian:unstable` → `debian:trixie`, and the rootfs wipe to preserve `/var/lib/dpkg` (plus recreate `/var/lib/apt/lists/partial`, `/var/cache/apt/archives/partial`, `/var/log/apt`). Note: ostree is additionally built from source (trixie ships 2025.2; bootc requires >= 2025.3).
+- [x] 1.2 Verify the trixie package list in the Containerfile resolves on trixie (git, curl, make, build-essential, go-md2man, libzstd-dev, pkgconf, dracut, libostree-dev, ostree, libclang-dev, btrfs-progs, bubblewrap, dosfstools, e2fsprogs, fdisk, firmware-linux-free, linux-image-generic, netplan.io, libnss-resolve, libnss-myhostname, openssh-server, skopeo, podman, systemd-boot, xfsprogs); build the image locally with podman. Note: `libostree-dev`/`ostree` were dropped from the apt list in favor of the source build (trixie's 2025.2 is too old for bootc); `dracut`, `zstd`, `libssl-dev` and `libclang-dev` were added. Verified: image builds, bootc 1.17.5 links against ostree 2025.7.
+- [x] 1.3 Add `containers/debian-trixie/README.md`: what it is, build/verify/boot instructions, provenance (upstream files + versions), tagging scheme, and maintenance expectations (weekly rebuild, manual upstream ports).
+- [x] 1.4 Verify base image: `bootc container lint` exits 0 (11 checks passed, 3 expected warnings: runtime /run + /tmp contents from package postinst, `_ssh` group without sysusers entry, /var-vs-tmpfiles — same classes upstream ships); `podman run` shows Debian 13 trixie, `dpkg -l` works and `dpkg --audit` is clean, `apt-get update` hits only trixie/trixie-updates/trixie-security, exactly one `/usr/lib/modules/<kver>` tree (6.12.122+deb13-arm64 locally), `bootc --version` = 1.17.5, ostree 2025.7 (source build) reports correctly.
+
+## 2. Publish and CI
+
+- [x] 2.1 Add a `debian-trixie` job to `.github/workflows/build.yml` calling `reusable-build.yml` (image `debian-trixie`, default linux/amd64).
+- [ ] 2.2 Confirm the workflow publishes `ghcr.io/kevindurb/debian-trixie:{latest,<date>,<sha>}` signed with the existing cosign key (via a real CI run after merge).
+- [ ] 2.3 Smoke-boot the published base in QEMU (OVMF; confirm multi-user, composefs root, `/var` writable, `dpkg -l` works); record results in the README.
+
+## 3. Rebase the PVE image
+
+- [ ] 3.1 `containers/proxmox-ve/Containerfile`: `FROM ghcr.io/kevindurb/debian-trixie:latest`; delete the `dpkg-db` stage, the `debian-trixie.sources`, the `trixie-perl` preferences, the perl-pin comment block, `--allow-downgrades`, and the stale kernel-version comment; simplify the dpkg-cache cleanup accordingly.
+- [ ] 3.2 `containers/proxmox-ve/README.md`: update base references, provenance (base image digest, drop the sid/trixie skew accepted-risk, drop the `-35`/`-36` skew), build instructions, and Tailscale verification status.
+- [ ] 3.3 Rebuild `localhost/proxmox-ve`; verify build log shows trixie-only resolution with no downgrades (`apt-get` output), `dpkg -l` inside the image, and `bootc container lint` exit 0.
+- [ ] 3.4 Full QEMU boot test of the rebased image (fresh install to raw disk): multi-user, `pveversion` on the PVE kernel, web UI on 8006, `modprobe zfs`, `vmbr0` UP, `systemctl --failed` empty, `tailscaled` enabled; update README with the new verification (this also covers the previously boot-untested Tailscale build).
+- [x] 3.5 Update the PVE image's accepted-risk list: remove the sid/trixie skew entry; note trixie-trixie is now single-release.
+
+## 4. Specs and bookkeeping
+
+- [ ] 4.1 Archive `proxmox-ve-image` before (or together with) this change so the MODIFIED deltas for `proxmox-ve-image` apply onto the archived spec; then archive `debian-trixie-base` when implementation is verified.
+- [ ] 4.2 Confirm `openspec status --change "debian-trixie-base" --json` reports all artifacts done and `openspec validate` (or equivalent) is clean for both changes.
