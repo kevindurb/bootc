@@ -10,7 +10,7 @@
 - [x] 2.2 Implement dependency install per arch (x86_64: `qemu-system-x86 ovmf`; arm64: `qemu-system-arm qemu-efi-aarch64`) plus common deps (`podman buildah qemu-utils e2fsprogs dosfstools util-linux openssh-client`)
 - [x] 2.3 Checkout repo; log into ghcr.io with `GITHUB_TOKEN`; generate throwaway ed25519 keypair into `$RUNNER_TEMP`
 - [x] 2.4 Build the test image: generated Dockerfile `FROM ghcr.io/kevindurb/<image>:latest` + `COPY overlay/ /` when present + enable sshd (`systemctl enable sshd.service`, fallback `ssh.service`; fail loudly if neither exists, naming the missing unit)
-- [x] 2.5 Install to a sparse raw disk: GPT (1G ESP + rest), vfat ESP, ext4 `-O verity` root, `bootc install to-filesystem --root-ssh-authorized-keys --karg console=tty0 --karg console=ttyS0,115200n8 --bootloader systemd`
+- [x] 2.5 Install to a sparse raw disk: GPT (1G ESP + rest), vfat ESP, ext4 `-O verity` root, `bootc install to-filesystem --root-ssh-authorized-keys --karg console=tty0 --karg console=ttyS0,115200n8 --bootloader <systemd|grub>` (systemd for composefs Debian images, grub for ostree Fedora images; per-image matrix default `systemd`)
 - [x] 2.6 `podman rmi` the test image before boot to free disk, then boot QEMU: x86_64 → q35 + `-accel kvm`/`tcg` fallback + `-cpu qemu64` + OVMF pflash (4M pair); arm64 → `-machine virt` + AAVMF pflash; both with slirp NIC `hostfwd=tcp::8122-:22`, serial to file, `-daemonize`
 - [x] 2.7 Poll SSH on 127.0.0.1:8122 (BatchMode, key auth, with per-attempt timeout) for up to ~10 minutes; on timeout fail and dump `tail -300` of the serial log
 - [x] 2.8 Common bar: `systemctl is-system-running` ∈ {running, degraded}; `systemctl --failed --no-legend` empty

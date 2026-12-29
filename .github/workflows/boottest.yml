@@ -19,23 +19,32 @@ jobs:
           - image: debian-trixie
           - image: proxmox-ve
           - image: guest
+            bootloader: grub
           - image: kinoite
             disk_gb: 20
+            bootloader: grub
           - image: macbook
             disk_gb: 20
+            bootloader: grub
           - image: family-macbook
             disk_gb: 20
+            bootloader: grub
           - image: htpc
             disk_gb: 20
+            bootloader: grub
           - image: tablet
             disk_gb: 20
+            bootloader: grub
           - image: workstation
             disk_gb: 20
+            bootloader: grub
           - image: steamdeck
             disk_gb: 20
+            bootloader: grub
           - image: ha-assist
             arch: arm64
             runner: ubuntu-24.04-arm
+            bootloader: grub
     uses: ./.github/workflows/reusable-boottest.yml
     with:
       image: ${{ matrix.image }}
@@ -43,4 +52,5 @@ jobs:
       runner: ${{ matrix.runner || 'ubuntu-latest' }}
       disk_gb: ${{ matrix.disk_gb || 12 }}
       memory_mb: ${{ matrix.memory_mb || 4096 }}
+      bootloader: ${{ matrix.bootloader || 'systemd' }}
     secrets: inherit

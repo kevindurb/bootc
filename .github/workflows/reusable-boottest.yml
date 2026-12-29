@@ -27,6 +27,10 @@ on:
         description: guest memory in MiB
         type: number
         default: 4096
+      bootloader:
+        description: bootc --bootloader value (systemd for composefs/Debian images, grub for ostree/Fedora images)
+        type: string
+        default: systemd
 
 permissions:
   contents: read
@@ -106,7 +110,7 @@ jobs:
             "localhost/boottest-${IMAGE}" bootc install to-filesystem \
             --root-ssh-authorized-keys "/data/$(basename "$SSH_KEY").pub" \
             --karg console=tty0 --karg console=ttyS0,115200n8 \
-            --bootloader systemd /sysroot
+            --bootloader "${{ inputs.bootloader }}" /sysroot
           sudo sync
           sudo umount "$MNT/boot/efi"
           sudo umount "$MNT"
