@@ -29,6 +29,7 @@ task qemu:qemu-x86_64
 
 | Image | Base | Purpose |
 |-------|------|---------|
+| `guest` | fedora-bootc | Headless homelab service guest (cloud-init, tailscale, podman) |
 | `workstation` | Kinoite | KDE desktop environment |
 | `htpc` | Kinoite | Plasma Bigscreen TV shell with NVIDIA 580 LTS (Pascal) |
 | `ha-assist` | fedora-bootc (arm64) | Headless Raspberry Pi voice satellite for Home Assistant ([details](containers/ha-assist/README.md)) |

@@ -219,9 +219,11 @@ the QEMU NIC/subnet, and an SSH public key injected at install time via
 - `https://localhost:8006/` returns HTTP 200 (PVE web UI; self-signed cert)
 - `dpkg -l` lists 692 packages; `dpkg --audit` clean
 
-A weekly automated boot test runs in CI (`.github/workflows/pve-boottest.yml`),
-booting `ghcr.io/kevindurb/proxmox-ve:latest` with the same procedure and
-asserting the above.
+A weekly automated boot test runs in CI (`.github/workflows/pve-boottest.yml`,
+Sundays 10:30 UTC, plus manual dispatch): it installs
+`ghcr.io/kevindurb/proxmox-ve:latest` to a raw disk, boots it under QEMU,
+and asserts multi-user boot, PVE services, ZFS, and HTTP 200 from the web UI.
+First full pass completed 2026-12-29.
 
 ### Historical: verification of the pre-rebase image (2026-12-21, superseded)
 

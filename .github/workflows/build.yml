@@ -24,6 +24,7 @@ jobs:
     runs-on: ubuntu-latest
     outputs:
       debian-trixie: ${{ steps.paths.outputs.debian-trixie }}
+      guest: ${{ steps.paths.outputs.guest }}
       proxmox-ve: ${{ steps.paths.outputs.proxmox-ve }}
       ha-assist: ${{ steps.paths.outputs.ha-assist }}
       dev-scripts: ${{ steps.paths.outputs.dev-scripts }}
@@ -59,9 +60,11 @@ jobs:
           true_if_any() { for v in "$@"; do [ "$v" = true ] && { echo true; return; }; done; echo false; }
           DEV=$(true_if_any "$WF" "$DEV0")
           DEB=$(true_if_any "$WF" "$DEB")
+          GUEST=$(true_if_any "$WF" "$(bool '^containers/guest/')")
           KIN=$(true_if_any "$WF" "$DEV0" "$KIN0")
           {
             echo "debian-trixie=$DEB"
+            echo "guest=$GUEST"
             echo "proxmox-ve=$(true_if_any "$DEB" "$(bool '^containers/proxmox-ve/')")"
             echo "ha-assist=$(true_if_any "$WF" "$(bool '^containers/ha-assist/')")"
             echo "dev-scripts=$DEV"
@@ -82,6 +85,14 @@ jobs:
     secrets: inherit
     with:
       image: debian-trixie
+
+  guest:
+    needs: [changes]
+    if: ${{ always() && !cancelled() && !failure() && (github.event_name != 'push' || needs.changes.outputs.guest == 'true') }}
+    uses: ./.github/workflows/reusable-build.yml
+    secrets: inherit
+    with:
+      image: guest
 
   proxmox-ve:
     needs: [changes, debian-trixie]

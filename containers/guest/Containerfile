@@ -1,0 +1,28 @@
+# Headless base image for homelab service guests (VMs on Proxmox VE).
+# See README.md for purpose, risks, and the consumer contract.
+FROM quay.io/fedora/fedora-bootc:44
+
+# The image is the OS; Ansible (in kevindurb/homelab) owns everything else.
+# Do not add applications here.
+RUN dnf5 install --assumeyes \
+      chrony \
+      cloud-init \
+      openssh-server \
+      podman \
+      qemu-guest-agent \
+      tailscale \
+    && dnf5 clean all
+
+# Enabled, never enrolled: tailscaled runs but stays logged out until a
+# playbook runs `tailscale up`. cloud-init drives per-clone identity
+# (hostname/network/SSH key) from a NoCloud seed at first boot.
+# cloud-init ships a cloud-init.target that pulls in the init/local/main/
+# config/final units; enabling the target enables the whole chain.
+RUN systemctl enable \
+      cloud-init.target \
+      sshd.service \
+      tailscaled.service \
+      chronyd.service \
+      qemu-guest-agent.service
+
+RUN bootc container lint
