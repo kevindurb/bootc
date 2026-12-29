@@ -1,0 +1,3 @@
+# Units that legitimately fail in the QEMU CI environment.
+systemd-hwdb-update.service     # hwdb rebuild exceeds the unit timeout on emulated CPU
+atomic-update-ca-trust.service  # CA bundle regen exceeds the unit timeout on emulated CPU

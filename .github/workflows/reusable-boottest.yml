@@ -99,7 +99,7 @@ jobs:
           printf 'label: gpt\nsize=1GiB, type=U\ntype=L\n' | sudo sfdisk "$DEV"
           sleep 1
           sudo mkfs.vfat -F32 -n ESP "${DEV}p1"
-          sudo mkfs.ext4 -q -O verity -L rootfs "${DEV}p2"
+          sudo mkfs.ext4 -q -O verity -m 0 -L rootfs "${DEV}p2"
           MNT=/var/mnt/boottest
           sudo mkdir -p "$MNT"
           sudo mount "${DEV}p2" "$MNT"
@@ -179,9 +179,14 @@ jobs:
             sleep 5
           done
           "${ssh_cmd[@]}" 'systemctl is-system-running | grep -qE "running|degraded"'
-          failed=$("${ssh_cmd[@]}" 'systemctl --failed --no-legend' || true)
+          raw_failed=$("${ssh_cmd[@]}" 'systemctl --failed --no-legend --plain' || true)
+          if [ -f "tests/boottest/${IMAGE}/ignore-units" ]; then
+            failed=$(printf '%s\n' "$raw_failed" | awk 'NF {print $1}' | grep -vxFf <(grep -vE '^\s*(#|$)' "tests/boottest/${IMAGE}/ignore-units") || true)
+          else
+            failed=$(printf '%s\n' "$raw_failed" | awk 'NF {print $1}')
+          fi
           if [ -n "$failed" ]; then
-            echo "failed units:"
+            echo "failed units (after applying tests/boottest/${IMAGE}/ignore-units, if any):"
             echo "$failed"
             exit 1
           fi

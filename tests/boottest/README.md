@@ -5,8 +5,9 @@ Per-image fixtures for the boot test (`.github/workflows/boottest.yml`, driven b
 
 ```
 tests/boottest/<image>/
-  overlay/     # optional; contents are COPYed over the pulled image before booting
-  verify.sh    # optional; run over SSH after the common boot bar passes
+  overlay/         # optional; contents are COPYed over the pulled image before booting
+  verify.sh        # optional; run over SSH after the common boot bar passes
+  ignore-units     # optional; units allowed to be in failed state (see below)
 ```
 
 ## The common bar (every image, no fixture needed)
@@ -16,10 +17,16 @@ The harness installs `ghcr.io/kevindurb/<image>:latest` to a raw disk with
 `127.0.0.1:8122` (slirp hostfwd) and asserts:
 
 1. `systemctl is-system-running` reports `running` or `degraded`
-2. `systemctl --failed --no-legend` is empty
+2. `systemctl --failed` lists no units, excluding any listed in
+   `tests/boottest/<image>/ignore-units` (one unit per line, `#` comments allowed)
 
 Both must hold. Serial is logged to a file and uploaded as a workflow artifact
 on every run, but is not used as a gate.
+
+`ignore-units` is for units that cannot succeed outside the real target
+hardware — e.g. `mbpfan.service` on a non-Apple QEMU guest, NVIDIA units
+without a GPU. Each entry needs a comment saying why. Do not use it for units
+that fail for reasons unrelated to the test environment; fix those instead.
 
 The harness enables sshd/ssh in the test image but never installs packages. If
 an image ships no sshd unit, the leg fails loudly — fix it with an `overlay/`

@@ -1,0 +1,2 @@
+# Units that legitimately fail in the QEMU CI environment.
+mbpfan.service    # Apple SMC fan control; no Apple hardware in CI

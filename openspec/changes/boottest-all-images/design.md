@@ -33,7 +33,8 @@ Serial getty availability varies by image (Debian enables it; Fedora atomic imag
 **Decision: per-image fixtures live in `tests/boottest/<image>/`.**
 - `tests/boottest/<image>/overlay/` — copied over the pulled image via a generated Dockerfile (`FROM ghcr.io/kevindurb/<image>:latest` + `COPY overlay/ /`). Used where an image cannot boot under slirp as-is (PVE: static `/etc/network/interfaces` + `hosts`).
 - `tests/boottest/<image>/verify.sh` — run over SSH after the common bar passes (`ssh ... 'bash -s' < verify.sh`). PVE's `pveversion`/`zpool`/`pveproxy:8006` checks move here verbatim in substance.
-- Absence of either is fine; most images should need only the common bar.
+- `tests/boottest/<image>/ignore-units` — optional allowlist of failed units that cannot succeed in CI (Apple SMC fan daemon, NVIDIA units with no GPU, first-boot oneshots exceeding their start timeout under emulation). Each entry carries a justifying comment. Everything else still fails the leg.
+- Absence of either is fine; most images need only the common bar.
 - `tests/boottest/README.md` documents the contract (fixture format, environment, how to add an image).
 
 **Decision: the harness enables sshd; it does NOT install packages.**
@@ -53,8 +54,8 @@ No `continue-on-error`. If an image proves persistently flaky (expectation: `ste
 
 ## Risks / Trade-offs
 
-- [Disk pressure on `ubuntu-latest` for 5–6 GB compressed desktop images] → sparse raw + `podman rmi` after install; desktops get 20G raw; first runs validate. If a leg OOMs on disk, raise runner size (larger runner) rather than shrink the test.
-- [Desktop images may fail under QEMU with no GPU] → boot targets `graphical.target` but llvmpipe/simpledrm generally satisfies it; monitor legs; the common bar tolerates `degraded` but not failed units — if e.g. `gdm.service` proves unreliable headless, add a narrow per-image allowlist rather than weakening the bar.
+- [Disk pressure on `ubuntu-latest` for 5–6 GB compressed desktop images] → sparse raw + `podman rmi` after install; desktops get 20G raw (`-m 0`, no ext4 root reservation — this is what keeps ostree's 3% `min-free-space` check satisfied); first runs validate. If a leg still hits the floor, raise the runner size rather than shrink the test.
+- [Desktop images may fail under QEMU with no GPU] → boot targets `graphical.target` but llvmpipe/simpledrm generally satisfies it; monitor legs; the common bar tolerates `degraded` but not unexpected failed units — the `ignore-units` mechanism covers hardware-bound units (mbpfan, NVIDIA) with per-entry justification.
 - [Fedora desktops may lack an enabled sshd (or lack openssh-server)] → enable-only overlay fails loudly; per-image overlay can add `dnf install -y openssh-server` if needed. Recorded as a first-run triage item, not pre-solved.
 - [arm64 `ha-assist` is Pi-targeted; may not boot under `virt`] → included as the experimental leg; if it cannot boot, drop it from the matrix with a README note rather than contort the harness. Non-blocking for the x86_64 legs.
 - [Steamdeck image is large and gamescope-oriented] → included per scope decision; expect to iterate on memory/disk; may need per-image overrides in the matrix.

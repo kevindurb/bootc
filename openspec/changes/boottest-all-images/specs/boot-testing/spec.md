@@ -17,15 +17,19 @@ The repository SHALL run an automated boot test for every image it publishes tha
 - **THEN** `dev-scripts`, `iso`, and `m1-macbook` do not appear in the matrix
 
 ### Requirement: Common boot bar for every image
-Every matrix leg SHALL verify, over SSH on 127.0.0.1:8122, that (a) the system reaches a state where SSH answers, (b) `systemctl is-system-running` reports `running` or `degraded`, and (c) `systemctl --failed` lists no units. A leg SHALL NOT pass without all three holding.
+Every matrix leg SHALL verify, over SSH on 127.0.0.1:8122, that (a) the system reaches a state where SSH answers, (b) `systemctl is-system-running` reports `running` or `degraded`, and (c) `systemctl --failed` lists no units, except those named in an optional per-image `tests/boottest/<image>/ignore-units` file (one unit per line, for units that cannot succeed on CI hardware, each with a justifying comment). A leg SHALL NOT pass with any other failed unit.
 
 #### Scenario: Healthy image passes
 - **WHEN** an image boots and reaches multi-user or graphical target with all units started
 - **THEN** its leg passes the common boot bar
 
 #### Scenario: Failed unit fails the leg
-- **WHEN** any systemd unit is in failed state after boot
+- **WHEN** any systemd unit not listed in the image's `ignore-units` is in failed state after boot
 - **THEN** the leg fails
+
+#### Scenario: VM-incompatible unit is allowlisted
+- **WHEN** the only failed units are listed in the image's `ignore-units` with a justifying comment
+- **THEN** the leg passes the common boot bar
 
 #### Scenario: Serial console is not used as the gate
 - **WHEN** the image lacks a serial getty
