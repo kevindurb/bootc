@@ -13,6 +13,10 @@ RUN dnf5 install --assumeyes \
       tailscale \
     && dnf5 clean all
 
+# /srv -> var/srv, but /var/srv doesn't exist in the base image and / is
+# read-only under composefs — without this, every `mkdir /srv/...` fails.
+RUN install -d -m 0755 /var/srv
+
 # Enabled, never enrolled: tailscaled runs but stays logged out until a
 # playbook runs `tailscale up`. cloud-init drives per-clone identity
 # (hostname/network/SSH key) from a NoCloud seed at first boot.
