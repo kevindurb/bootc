@@ -76,10 +76,13 @@ build against trixie's `libostree-1-dev` (2025.2-1, confirmed via
 mix (the exact class of skew this change exists to eliminate) nor patch
 bootc's gated soft-reboot calls (`deployment_can_soft_reboot` et al.), we
 build ostree 2025.7 from the upstream release tarball
-(`libostree-2025.7.tar.xz`, sha256-pinned, autotools, no soup/curl/introspection)
-and copy it into both the builder and the final image. `ostree`/`libostree-dev`
-from the archive are therefore NOT installed; the `ostree` CLI and
-`libostree-1.so.1` (2025.7) come from the source build.
+(`libostree-2025.7.tar.xz`, sha256-pinned, autotools, no soup/curl/introspection).
+**Amendment 2:** trixie has no composefs packages at all, and ostree's composefs
+support is required at `bootc install` time ("composefs: enabled at runtime,
+but support is not compiled in" without it), so libcomposefs 1.0.8 is also
+built from source (`composefs-1.0.8.tar.xz`, sha256-pinned, meson). Both link
+into `/ostree-root/usr` and land in the final image; the distro's
+`ostree`/`libostree-dev` are not installed.
 
 ### D3. Preserve `/var/lib/dpkg` in the base (the one deliberate deviation)
 

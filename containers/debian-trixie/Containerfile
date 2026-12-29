@@ -4,25 +4,40 @@
 #   - base is debian:trixie instead of debian:unstable
 #   - shared/ scripts are vendored alongside (debian/../shared upstream)
 #   - shared/bootc-rootfs.sh preserves /var/lib/dpkg (see that file)
-#   - ostree is built from source (v2025.7) because trixie ships ostree 2025.2
-#     but bootc v1.17.5's ostree bindings require ostree >= 2025.3
+#   - ostree 2025.7 and libcomposefs 1.0.8 are built from source (trixie ships
+#     ostree 2025.2 but bootc v1.17.5 requires >= 2025.3; trixie has no
+#     composefs packages). Both are pinned by sha256.
 # Everything else is intentionally byte-comparable to upstream.
 FROM scratch AS ctx
 
 COPY shared/ /shared/
 
-# ostree built from source: Debian trixie ships ostree 2025.2, but bootc
-# v1.17.5 requires libostree >= 2025.3 (soft-reboot APIs). Built to /ostree-root
-# and copied into both the build and final stages.
+# Builds, in order:
+#   1. composefs v1.0.8 from source (Debian trixie has no libcomposefs;
+#      unstable does, but we don't mix releases)
+#   2. ostree v2025.7 from source against that libcomposefs (trixie ships
+#      2025.2, but bootc v1.17.5 requires libostree >= 2025.3)
+# Both pinned by sha256. Built into /ostree-root and copied into the final
+# image.
 FROM docker.io/library/debian:trixie AS ostree-build
 ARG OSTREE_VERSION=2025.7
 ARG OSTREE_SHA256=af8d080b9585e7fd1faba8f022967e1c268ae62e20ecf32ee7b364c1e307570b
+ARG COMPOSEFS_VERSION=1.0.8
+ARG COMPOSEFS_SHA256=207384deb196198ac4764c5b42bb558f7c661494302b380afc09447678538386
 RUN apt-get update && apt-get install -y --no-install-recommends \
-    ca-certificates curl xz-utils build-essential pkgconf \
+    ca-certificates curl xz-utils build-essential pkgconf meson ninja-build \
     libglib2.0-dev libmount-dev libblkid-dev libarchive-dev libext2fs-dev \
     libcap-dev libgpgme-dev libselinux1-dev liblzma-dev libzstd-dev zlib1g-dev \
-    libfuse3-dev libsystemd-dev bison flex \
- && curl -fsSL "https://github.com/ostreedev/ostree/releases/download/v${OSTREE_VERSION}/libostree-${OSTREE_VERSION}.tar.xz" -o /tmp/ostree.tar.xz \
+    libfuse3-dev libsystemd-dev libssl-dev bison flex \
+ && curl -fsSL "https://github.com/composefs/composefs/releases/download/v${COMPOSEFS_VERSION}/composefs-${COMPOSEFS_VERSION}.tar.xz" -o /tmp/composefs.tar.xz \
+ && echo "${COMPOSEFS_SHA256}  /tmp/composefs.tar.xz" | sha256sum -c - \
+ && tar -xJf /tmp/composefs.tar.xz -C /tmp \
+ && cd "/tmp/composefs-${COMPOSEFS_VERSION}" \
+ && meson setup build --prefix=/usr -Dman=disabled \
+ && meson compile -C build \
+ && DESTDIR=/ostree-root meson install -C build \
+ && meson install -C build
+RUN curl -fsSL "https://github.com/ostreedev/ostree/releases/download/v${OSTREE_VERSION}/libostree-${OSTREE_VERSION}.tar.xz" -o /tmp/ostree.tar.xz \
  && echo "${OSTREE_SHA256}  /tmp/ostree.tar.xz" | sha256sum -c - \
  && tar -xJf /tmp/ostree.tar.xz -C /tmp \
  && cd "/tmp/libostree-${OSTREE_VERSION}" \

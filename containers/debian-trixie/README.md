@@ -10,11 +10,12 @@ sid with trixie packages pinned on top.
 - **Base**: `docker.io/library/debian:trixie` (stable; floats on `trixie`,
   refreshed by the weekly CI rebuild)
 - **bootc** `1.17.5`, built from source (trixie has no `bootc` package)
-- **ostree 2025.7**, built from source — trixie ships 2025.2, but bootc
-  v1.17.5 requires ostree ≥ 2025.3 (soft-reboot APIs). The `ostree` CLI and
-  `libostree-1.so.1` in the image come from this build, **not** from apt.
-  When trixie (or a backport) ships ostree ≥ 2025.3, drop the source build
-  and install the deb instead — that is the end state to aim for.
+- **ostree 2025.7 + libcomposefs 1.0.8**, built from source — trixie ships
+  ostree 2025.2 (bootc requires ≥ 2025.3) and no composefs package at all
+  (without it, `bootc install` fails with "composefs: enabled at runtime,
+  but support is not compiled in"). Both are sha256-pinned; expect to keep
+  them until trixie carries ostree ≥ 2025.3 *and* libcomposefs, then switch
+  back to the distro packages — that is the end state to aim for.
 - **DPKG is intact**: unlike upstream bootcrew, `/var/lib/dpkg` is preserved
   (upstream wipes all of `/var`), so `dpkg -l` and `apt` work out of the box.
 - Builds are published to `ghcr.io/kevindurb/debian-trixie`
@@ -79,12 +80,16 @@ byte-for-byte (provenance headers in each file name the upstream commit):
 2. `shared/bootc-rootfs.sh`: preserves `/var/lib/dpkg` across the `/var` wipe
    and recreates `/var/lib/apt/lists/partial`, `/var/cache/apt/archives/partial`,
    `/var/log/apt`.
-3. `shared/initramfs.sh`: resolves `--kver` from the single
+3. `ostree` and `libcomposefs` are built from source (ostree 2025.7,
+   libcomposefs 1.0.8, both sha256-pinned): trixie ships ostree 2025.2
+   (bootc needs >= 2025.3) and has no composefs packages at all. Without
+   composefs, `bootc install` fails at deployment with
+   "composefs: enabled at runtime, but support is not compiled in".
+   `ostree`/`libostree-dev` are not installed from apt.
+4. `shared/initramfs.sh`: resolves `--kver` from the single
    `/usr/lib/modules/<kver>` directory (upstream's bare `dracut` call defaults
    to the *host* kernel, which fails inside containers).
-4. ostree built from source (v2025.7, sha256-pinned) because trixie ships
-   2025.2; `ostree`/`libostree-dev` are not installed from apt.
-   `/usr/etc` (ostree's grub-generator dropin) is removed — `/usr/etc` is a
+5. `/usr/etc` (ostree's grub-generator dropin) is removed — `/usr/etc` is a
    bootc implementation detail `bootc container lint` rejects.
 
 Upstream bug carried along: `ARG BOOTC_BUILD_SELINUX` needs no default here,
