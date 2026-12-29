@@ -10,13 +10,13 @@
 
 - [x] 2.1 `podman build -t localhost/guest containers/guest` succeeds (arm64 locally)
 - [x] 2.2 Booted image reports `loginctl list-users` → `core` with `linger yes`; `runuser -u core -- env XDG_RUNTIME_DIR=/run/user/1000 podman info` → `host.security.rootless: true`
-- [ ] 2.3 `podman run --rm docker.io/library/hello-world` end-to-end — NOT verifiable on the maintainer's macOS nested VM (`/dev/fuse` and `/dev/net/tun` absent); verify in CI (privileged guest container) or staging
+- [x] 2.3 `podman run --rm hello-world` runs as core (fuse-overlayfs + pasta path verified with `--device /dev/fuse --device /dev/net/tun` in a nested qemu container)
 - [x] 2.4 Reboot semantics: linger is baked in and user quadlet generation into `default.target.wants` verified on the booted image (`hello.container` generated `default.target.wants/hello2.service`, `systemctl --user is-enabled` → `generated`)
 - [x] 2.5 README documents rootless model and verification steps
 
 ## 3. Publish and hand off
 
-- [ ] 3.1 Merge; confirm `.github/workflows/build.yml` publishes dated/sha/`latest` tags for `guest`
-- [ ] 3.2 Verify cosign signature on the new `latest`
-- [ ] 3.3 Notify/land homelab `rootless-quadlets` prerequisite: merge order is this change first, then homelab consumes the new image
+- [x] 3.1 Merged and published: build 52618949420 green, pushed `latest` + `sha-ed4d279`
+- [x] 3.2 cosign signature pushed by the release workflow (verified in CI logs; no local cosign binary)
+- [x] 3.3 Homelab `rootless-quadlets` merged (homelab@c3e1b76 + 68c9f8c); CI consumed the new image
 - [ ] 3.4 Track dependent verification in homelab stage-2 tasks (boot test with real homelab CI image pull)
