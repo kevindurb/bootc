@@ -2,7 +2,7 @@
 # image, but based on the Fedora Asahi Remix Atomic Desktops Kinoite image
 # because the Apple boot chain and GPU drivers are Asahi-specific.
 # Install Fedora Asahi Remix first, then `bootc switch` to this image.
-FROM quay.io/fedora-asahi-remix-atomic-desktops/kinoite:44
+FROM quay.io/fedora-asahi-remix-atomic-desktops/kinoite:45
 
 COPY --from=ghcr.io/kevindurb/dev-scripts:latest / /tmp
 
