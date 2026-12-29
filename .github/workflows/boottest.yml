@@ -17,41 +17,43 @@ permissions:
   packages: read
 
 jobs:
+  select:
+    runs-on: ubuntu-latest
+    outputs:
+      legs: ${{ steps.sel.outputs.legs }}
+    steps:
+      - id: sel
+        env:
+          ONLY: ${{ inputs.only }}
+        run: |
+          set -eu
+          legs='[
+            {"image":"debian-trixie"},
+            {"image":"proxmox-ve"},
+            {"image":"guest","bootloader":"grub"},
+            {"image":"kinoite","disk_gb":20,"bootloader":"grub"},
+            {"image":"macbook","disk_gb":20,"bootloader":"grub"},
+            {"image":"family-macbook","disk_gb":20,"bootloader":"grub"},
+            {"image":"htpc","disk_gb":20,"bootloader":"grub"},
+            {"image":"tablet","disk_gb":20,"bootloader":"grub"},
+            {"image":"workstation","disk_gb":20,"bootloader":"grub"},
+            {"image":"steamdeck","disk_gb":28,"bootloader":"grub"},
+            {"image":"ha-assist","arch":"arm64","runner":"ubuntu-24.04-arm","bootloader":"grub"}
+          ]'
+          if [ -n "$ONLY" ]; then
+            legs=$(jq -c --arg only "$ONLY" '[.[] | select(.image == $only)]' <<<"$legs")
+            if [ "$legs" = "[]" ]; then
+              echo "::error::no such image in matrix: $ONLY"
+              exit 1
+            fi
+          fi
+          printf 'legs=%s\n' "$(jq -c '{include: .}' <<<"$legs")" >> "$GITHUB_OUTPUT"
+
   boottest:
-    if: ${{ inputs.only == '' || matrix.image == inputs.only }}
+    needs: select
     strategy:
       fail-fast: false
-      matrix:
-        include:
-          - image: debian-trixie
-          - image: proxmox-ve
-          - image: guest
-            bootloader: grub
-          - image: kinoite
-            disk_gb: 20
-            bootloader: grub
-          - image: macbook
-            disk_gb: 20
-            bootloader: grub
-          - image: family-macbook
-            disk_gb: 20
-            bootloader: grub
-          - image: htpc
-            disk_gb: 20
-            bootloader: grub
-          - image: tablet
-            disk_gb: 20
-            bootloader: grub
-          - image: workstation
-            disk_gb: 20
-            bootloader: grub
-          - image: steamdeck
-            disk_gb: 28
-            bootloader: grub
-          - image: ha-assist
-            arch: arm64
-            runner: ubuntu-24.04-arm
-            bootloader: grub
+      matrix: ${{ fromJSON(needs.select.outputs.legs) }}
     uses: ./.github/workflows/reusable-boottest.yml
     with:
       image: ${{ matrix.image }}
