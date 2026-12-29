@@ -21,5 +21,5 @@
 
 ## 4. Specs and bookkeeping
 
-- [ ] 4.1 Archive `proxmox-ve-image` before (or together with) this change so the MODIFIED deltas for `proxmox-ve-image` apply onto the archived spec; then archive `debian-trixie-base` when implementation is verified.
-- [ ] 4.2 Confirm `openspec status --change "debian-trixie-base" --json` reports all artifacts done and `openspec validate` (or equivalent) is clean for both changes.
+- [x] 4.1 Archive `proxmox-ve-image` before (or together with) this change so the MODIFIED deltas for `proxmox-ve-image` apply onto the archived spec; then archive `debian-trixie-base` when implementation is verified.
+- [x] 4.2 Confirm `openspec status --change "debian-trixie-base" --json` reports all artifacts done and `openspec validate` (or equivalent) is clean for both changes.
