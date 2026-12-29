@@ -39,7 +39,7 @@ jobs:
             disk_gb: 20
             bootloader: grub
           - image: steamdeck
-            disk_gb: 26
+            disk_gb: 28
             bootloader: grub
           - image: ha-assist
             arch: arm64

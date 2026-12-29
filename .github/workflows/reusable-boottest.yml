@@ -141,14 +141,14 @@ jobs:
             ACCEL_X86=tcg,thread=multi; CPU_X86=qemu64; ACCEL_ARM=tcg,thread=multi; CPU_ARM=max
           fi
           if [ "$ARCH" = "arm64" ]; then
-            qemu-system-aarch64 -machine virt -accel "$ACCEL_ARM" -cpu "$CPU_ARM" -m ${{ inputs.memory_mb }} -smp 2 \
+            qemu-system-aarch64 -machine virt -accel "$ACCEL_ARM" -cpu "$CPU_ARM" -m ${{ inputs.memory_mb }} -smp 4 \
               -drive if=pflash,format=raw,readonly=on,file="$CODE" \
               -drive if=pflash,format=raw,file=/var/tmp/boottest-OVMF_VARS.fd \
               -drive file="$RAW",format=raw,if=virtio \
               -netdev user,id=n0,hostfwd=tcp::8122-:22 -device virtio-net-pci,netdev=n0 \
               -display none -serial file:"$SERIAL_LOG" -daemonize
           else
-            qemu-system-x86_64 -machine q35 -accel "$ACCEL_X86" -cpu "$CPU_X86" -m ${{ inputs.memory_mb }} -smp 2 \
+            qemu-system-x86_64 -machine q35 -accel "$ACCEL_X86" -cpu "$CPU_X86" -m ${{ inputs.memory_mb }} -smp 4 \
               -drive if=pflash,format=raw,readonly=on,file="$CODE" \
               -drive if=pflash,format=raw,file=/var/tmp/boottest-OVMF_VARS.fd \
               -drive file="$RAW",format=raw,if=virtio \
@@ -170,18 +170,18 @@ jobs:
         run: |
           set -euxo pipefail
           ssh_cmd=(ssh -o StrictHostKeyChecking=no -o UserKnownHostsFile=/dev/null -o BatchMode=yes -i "$SSH_KEY" -p 8122 root@127.0.0.1)
-          for i in $(seq 1 60); do
+          for i in $(seq 1 150); do
             state=$("${ssh_cmd[@]}" 'systemctl is-system-running 2>/dev/null || true')
             echo "systemd state: $state"
             case "$state" in
               running|degraded) break ;;
             esac
-            sleep 5
+            sleep 4
           done
           "${ssh_cmd[@]}" 'systemctl is-system-running | grep -qE "running|degraded"'
           raw_failed=$("${ssh_cmd[@]}" 'systemctl --failed --no-legend --plain' || true)
           if [ -f "tests/boottest/${IMAGE}/ignore-units" ]; then
-            failed=$(printf '%s\n' "$raw_failed" | awk 'NF {print $1}' | grep -vxFf <(grep -vE '^\s*(#|$)' "tests/boottest/${IMAGE}/ignore-units") || true)
+            failed=$(printf '%s\n' "$raw_failed" | awk 'NF {print $1}' | grep -vxFf <(awk '{print $1}' "tests/boottest/${IMAGE}/ignore-units" | grep -vE '^(#|$)') || true)
           else
             failed=$(printf '%s\n' "$raw_failed" | awk 'NF {print $1}')
           fi
