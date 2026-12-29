@@ -1,0 +1,4 @@
+# Units that legitimately fail in the QEMU CI environment.
+# Per-user systemd managers cannot start in a headless VM with no session to
+# attach to; the image creates the account but nothing logs it in here.
+user@.*\.service

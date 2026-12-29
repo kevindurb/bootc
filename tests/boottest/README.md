@@ -25,8 +25,11 @@ on every run, but is not used as a gate.
 
 `ignore-units` is for units that cannot succeed outside the real target
 hardware — e.g. `mbpfan.service` on a non-Apple QEMU guest, NVIDIA units
-without a GPU. Each entry needs a comment saying why. Do not use it for units
-that fail for reasons unrelated to the test environment; fix those instead.
+without a GPU, per-user managers with no session in a headless VM. One
+entry per line, matched as an extended regex against the bare unit name
+(whole-line match), `#` comments and blank lines allowed. Each entry needs a
+comment saying why. Do not use it for units that fail for reasons unrelated
+to the test environment; fix those instead.
 
 The harness enables sshd/ssh in the test image but never installs packages. If
 an image ships no sshd unit, the leg fails loudly — fix it with an `overlay/`
