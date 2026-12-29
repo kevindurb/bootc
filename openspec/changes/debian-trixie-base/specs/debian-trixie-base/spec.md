@@ -15,7 +15,8 @@ The image SHALL boot through bootc with a composefs-enabled root, carrying
 bootc built from source at a pinned, documented version, an ostree library at
 >= 2025.3 (built from source while trixie ships only 2025.2), a dracut
 initramfs with the `bootc` module for the installed kernel, and the
-`prepare-root.conf` composefs/readonly configuration shipped by the base.
+`/usr/lib/composefs/setup-root-conf.toml` marking the image composefs-native
+(the bootc composefs backend).
 
 #### Scenario: Install and boot via bootc
 - **WHEN** the image is installed with `bootc install` and booted

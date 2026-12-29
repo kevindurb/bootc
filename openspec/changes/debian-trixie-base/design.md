@@ -104,7 +104,9 @@ small supporting dirs: `/var/lib/apt/lists/partial`,
 
 `bootc-rootfs.sh`'s other behaviors (symlinks for `/home`, `/srv`, `/opt`,
 `/mnt`, `/usr/local`, `root`; tmpfiles entries; `/ostree` symlink;
-composefs+readonly `prepare-root.conf`) are preserved as-is.
+the `/usr/lib/composefs/setup-root-conf.toml` marker selecting the bootc
+composefs backend (empty file = upstream defaults); the ostree
+`prepare-root.conf` is deliberately absent) are preserved as-is.
 
 ### D4. Distribution via the existing GHCR pipeline, not a new one
 

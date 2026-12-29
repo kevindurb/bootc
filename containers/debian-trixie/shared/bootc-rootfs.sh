@@ -27,4 +27,10 @@ echo "$(for dir in opt home srv mnt usrlocal ; do echo "d /var/$dir 0755 root ro
 
 printf "d /var/roothome 0700 root root -\nd /run/media 0755 root root -" | tee -a "/usr/lib/tmpfiles.d/bootc-base-dirs.conf"
 
-printf '[composefs]\nenabled = yes\n[sysroot]\nreadonly = true\n' | tee "/usr/lib/ostree/prepare-root.conf"
+# An empty /usr/lib/composefs/setup-root-conf.toml marks this image as
+# composefs-native, which makes bootc default to the composefs backend
+# (ostree backend is the fallback and only supports grub). Deliberately do
+# NOT ship /usr/lib/ostree/prepare-root.conf, which would force the ostree
+# backend. Empty file = all defaults (persistent /etc and /var).
+mkdir -p /usr/lib/composefs
+printf '# bootc composefs-native image (empty = defaults)\n' > /usr/lib/composefs/setup-root-conf.toml
