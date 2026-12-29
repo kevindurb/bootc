@@ -1,0 +1,121 @@
+---
+name: PVE Boot Test
+
+on:
+  schedule:
+    # Weekly, after the scheduled weekly image build (Sunday 10:05 UTC).
+    - cron: '30 10 * * 0'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  packages: read
+
+jobs:
+  boottest:
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - name: Install dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y podman buildah qemu-system-x86 ovmf dosfstools e2fsprogs util-linux openssh-client curl
+
+      - name: Login to ghcr.io
+        run: echo "${{ secrets.GITHUB_TOKEN }}" | sudo podman login ghcr.io -u "${{ github.actor }}" --password-stdin
+
+      - name: Create test SSH key
+        run: ssh-keygen -t ed25519 -N '' -f /tmp/test_key
+
+      - name: Build boottest variant (slirp network + test hosts)
+        run: |
+          set -euxo pipefail
+          mkdir -p /tmp/pve-boottest
+          cat > /tmp/pve-boottest/Dockerfile <<'EOF'
+          FROM ghcr.io/kevindurb/proxmox-ve:latest
+          COPY interfaces /etc/network/interfaces
+          COPY hosts /etc/hosts
+          EOF
+          printf 'auto lo\niface lo inet loopback\n\nauto enp0s2\niface enp0s2 inet static\n    address 10.0.2.15/24\n    gateway 10.0.2.2\n' > /tmp/pve-boottest/interfaces
+          printf '127.0.0.1\tlocalhost\n10.0.2.15\tpve\n' > /tmp/pve-boottest/hosts
+          sudo podman build -t localhost/pve-boottest /tmp/pve-boottest
+
+      - name: Install image to raw disk
+        run: |
+          set -euxo pipefail
+          RAW=/var/tmp/pve-test.raw
+          truncate -s 12G "$RAW"
+          DEV=$(sudo losetup -fP --show "$RAW")
+          printf 'label: gpt\nsize=1GiB, type=U\ntype=L\n' | sudo sfdisk "$DEV"
+          sleep 1
+          sudo mkfs.vfat -F32 -n ESP "${DEV}p1"
+          sudo mkfs.ext4 -q -O verity -L rootfs "${DEV}p2"
+          sudo mkdir -p /var/mnt/pve-root/boot/efi
+          sudo mount "${DEV}p2" /var/mnt/pve-root
+          sudo mkdir -p /var/mnt/pve-root/boot/efi
+          sudo mount "${DEV}p1" /var/mnt/pve-root/boot/efi
+          sudo podman run --rm --privileged --pid=host --net=host \
+            -v /var/mnt/pve-root:/sysroot:Z -v /tmp:/data:Z \
+            localhost/pve-boottest bootc install to-filesystem \
+            --root-ssh-authorized-keys /data/test_key.pub \
+            --karg console=tty0 --karg console=ttyS0,115200n8 \
+            --bootloader systemd /sysroot
+          sudo sync
+          sudo umount /var/mnt/pve-root/boot/efi
+          sudo umount /var/mnt/pve-root
+          sudo losetup -d "$DEV"
+
+      - name: Boot and verify PVE
+        run: |
+          set -euxo pipefail
+          if [ -f /usr/share/OVMF/OVMF_CODE_4M.fd ]; then
+            OVMF_CODE=/usr/share/OVMF/OVMF_CODE_4M.fd
+            OVMF_VARS=/usr/share/OVMF/OVMF_VARS_4M.fd
+          else
+            OVMF_CODE=/usr/share/OVMF/OVMF_CODE.fd
+            OVMF_VARS=/usr/share/OVMF/OVMF_VARS.fd
+          fi
+          cp "$OVMF_VARS" /var/tmp/OVMF_VARS.fd
+          if [ -w /dev/kvm ]; then
+            ACCEL="-accel kvm -cpu host"
+          else
+            ACCEL="-accel tcg,thread=multi -cpu max"
+          fi
+          qemu-system-x86_64 -machine q35 $ACCEL -m 4096 -smp 2 \
+            -drive if=pflash,format=raw,readonly=on,file="$OVMF_CODE" \
+            -drive if=pflash,format=raw,file=/var/tmp/OVMF_VARS.fd \
+            -drive file=/var/tmp/pve-test.raw,format=raw,if=virtio \
+            -netdev user,id=n0,hostfwd=tcp::8122-:22 -device virtio-net-pci,netdev=n0 \
+            -display none -serial file:/var/tmp/pve-serial.log -daemonize
+          for i in $(seq 1 240); do
+            if grep -q 'login:' /var/tmp/pve-serial.log 2>/dev/null; then break; fi
+            sleep 2
+          done
+          grep -q 'login:' /var/tmp/pve-serial.log
+          ssh -o StrictHostKeyChecking=no -o UserKnownHostsFile=/dev/null -o BatchMode=yes \
+            -i /tmp/test_key -p 8122 root@127.0.0.1 '
+            set -e
+            systemctl is-system-running | grep -q -E "running|degraded"
+            test -z "$(systemctl --failed --no-legend)"
+            uname -r | grep -q pve
+            pveversion
+            ip -o link show vmbr0
+            modprobe zfs
+            zpool --version
+            systemctl is-active --quiet pveproxy pvedaemon pve-cluster pvestatd
+            curl -ks -o /dev/null -w "%{http_code}\n" https://localhost:8006/ | grep -q 200
+          '
+          ssh -o StrictHostKeyChecking=no -o UserKnownHostsFile=/dev/null -o BatchMode=yes \
+            -i /tmp/test_key -p 8122 root@127.0.0.1 poweroff || true
+
+      - name: Dump serial log on failure
+        if: failure()
+        run: tail -300 /var/tmp/pve-serial.log || true
+
+      - name: Upload serial log
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: pve-boottest-serial
+          path: /var/tmp/pve-serial.log
+          retention-days: 7

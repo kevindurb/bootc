@@ -19,17 +19,11 @@ on:
         description: architecture to build
         type: string
         default: linux/amd64
-    outputs:
-      digest:
-        description: digest of the pushed image manifest
-        value: ${{ jobs.build-images.outputs.digest }}
 
 jobs:
   build-images:
     name: Build and push image
     runs-on: ${{ inputs.arch == 'linux/amd64' && 'ubuntu-latest' || 'ubuntu-24.04-arm'}}
-    outputs:
-      digest: ${{ steps.push.outputs.digest }}
 
     permissions:
       contents: read
