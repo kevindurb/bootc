@@ -95,6 +95,14 @@ jobs:
             sleep 2
           done
           grep -q 'login:' /var/tmp/pve-serial.log
+          for i in $(seq 1 90); do
+            state=$(ssh -o StrictHostKeyChecking=no -o UserKnownHostsFile=/dev/null -o BatchMode=yes \
+              -i /tmp/test_key -p 8122 root@127.0.0.1 \
+              'systemctl is-system-running 2>/dev/null || true')
+            echo "systemd state: $state"
+            case "$state" in running|degraded) break ;; esac
+            sleep 2
+          done
           ssh -o StrictHostKeyChecking=no -o UserKnownHostsFile=/dev/null -o BatchMode=yes \
             -i /tmp/test_key -p 8122 root@127.0.0.1 '
             set -e
