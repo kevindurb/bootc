@@ -1,0 +1,82 @@
+# Debian 13 (trixie) bootc base image, vendored from bootcrew/mono
+# (https://github.com/bootcrew/mono, directory debian/, at commit
+# 52c66e41a3abe2862c0fec4dc374f7d58f39fba4) with these deliberate changes:
+#   - base is debian:trixie instead of debian:unstable
+#   - shared/ scripts are vendored alongside (debian/../shared upstream)
+#   - shared/bootc-rootfs.sh preserves /var/lib/dpkg (see that file)
+#   - ostree is built from source (v2025.7) because trixie ships ostree 2025.2
+#     but bootc v1.17.5's ostree bindings require ostree >= 2025.3
+# Everything else is intentionally byte-comparable to upstream.
+FROM scratch AS ctx
+
+COPY shared/ /shared/
+
+# ostree built from source: Debian trixie ships ostree 2025.2, but bootc
+# v1.17.5 requires libostree >= 2025.3 (soft-reboot APIs). Built to /ostree-root
+# and copied into both the build and final stages.
+FROM docker.io/library/debian:trixie AS ostree-build
+ARG OSTREE_VERSION=2025.7
+ARG OSTREE_SHA256=af8d080b9585e7fd1faba8f022967e1c268ae62e20ecf32ee7b364c1e307570b
+RUN apt-get update && apt-get install -y --no-install-recommends \
+    ca-certificates curl xz-utils build-essential pkgconf \
+    libglib2.0-dev libmount-dev libblkid-dev libarchive-dev libext2fs-dev \
+    libcap-dev libgpgme-dev libselinux1-dev liblzma-dev libzstd-dev zlib1g-dev \
+    libfuse3-dev libsystemd-dev bison flex \
+ && curl -fsSL "https://github.com/ostreedev/ostree/releases/download/v${OSTREE_VERSION}/libostree-${OSTREE_VERSION}.tar.xz" -o /tmp/ostree.tar.xz \
+ && echo "${OSTREE_SHA256}  /tmp/ostree.tar.xz" | sha256sum -c - \
+ && tar -xJf /tmp/ostree.tar.xz -C /tmp \
+ && cd "/tmp/libostree-${OSTREE_VERSION}" \
+ && ./configure --prefix=/usr --libdir="/usr/lib/$(dpkg-architecture -qDEB_HOST_MULTIARCH)" \
+      --disable-static --disable-introspection --without-soup --with-soup3=no --without-curl \
+ && make -j"$(nproc)" && make install DESTDIR=/ostree-root \
+ && rm -rf /ostree-root/usr/etc
+
+FROM docker.io/library/debian:trixie AS base
+
+FROM base AS builder
+ARG BOOTC_BUILD_SELINUX=
+RUN --mount=type=tmpfs,dst=/tmp --mount=type=tmpfs,dst=/root --mount=type=tmpfs,dst=/boot \
+    apt update -y && \
+    apt install -y git curl make build-essential go-md2man libzstd-dev pkgconf dracut \
+      libglib2.0-dev libmount-dev libarchive-dev libext2fs-dev libcap-dev \
+      libgpgme-dev libselinux1-dev liblzma-dev zlib1g-dev libfuse3-dev libsystemd-dev libssl-dev libclang-dev
+
+COPY --from=ostree-build /ostree-root/ /
+RUN ldconfig
+
+ENV CARGO_HOME=/tmp/rust
+ENV RUSTUP_HOME=/tmp/rust
+WORKDIR /build
+RUN --mount=type=bind,from=ctx,source=/,target=/ctx \
+    curl --proto '=https' --tlsv1.2 -sSf "https://sh.rustup.rs" | sh -s -- --profile minimal -y && \
+    sh -c ". ${RUSTUP_HOME}/env ; /ctx/shared/build.sh"
+
+FROM base AS system
+COPY --from=builder /output /
+COPY --from=ostree-build /ostree-root/ /
+
+RUN --mount=type=tmpfs,dst=/tmp --mount=type=tmpfs,dst=/root --mount=type=tmpfs,dst=/boot \
+    apt update -y && \
+  apt install -y btrfs-progs bubblewrap dosfstools e2fsprogs fdisk firmware-linux-free linux-image-generic netplan.io libnss-resolve libnss-myhostname openssh-server skopeo podman systemd systemd-boot* systemd-resolved xfsprogs \
+    libglib2.0-0t64 libmount1 libblkid1 libarchive13t64 libcap2 libgpgme11t64 libselinux1 \
+    liblzma5 libzstd1 zlib1g libfuse3-4 libext2fs2t64 dracut zstd && \
+  ldconfig && \
+  cp /boot/vmlinuz-* "$(find /usr/lib/modules -maxdepth 1 -type d | tail -n 1)/vmlinuz" && \
+  apt clean -y
+
+RUN systemctl enable systemd-networkd systemd-resolved ssh && \
+    mkdir -p /etc/netplan && \
+    printf 'network:\n  version: 2\n  ethernets:\n    all-en:\n      match:\n        name: en*\n      dhcp4: true\n      dhcp4-overrides:\n        use-domains: true\n      dhcp6: true\n      dhcp6-overrides:\n        use-domains: true\n    all-eth:\n      match:\n        name: eth*\n      dhcp4: true\n      dhcp4-overrides:\n        use-domains: true\n      dhcp6: true\n      dhcp6-overrides:\n        use-domains: true\n' > /etc/netplan/90-default.yaml && \
+    sed -i 's/^#PasswordAuthentication yes/PasswordAuthentication no/' /etc/ssh/sshd_config || true
+
+RUN --mount=type=tmpfs,dst=/tmp --mount=type=tmpfs,dst=/root \
+    --mount=type=bind,from=ctx,source=/,target=/ctx \
+    /ctx/shared/initramfs.sh
+
+RUN --mount=type=bind,from=ctx,source=/,target=/ctx \
+    sed -i 's|^HOME=.*|HOME=/var/home|' "/etc/default/useradd" && \
+    /ctx/shared/bootc-rootfs.sh
+
+LABEL containers.bootc 1
+
+RUN bootc container lint --no-truncate

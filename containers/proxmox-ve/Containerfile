@@ -1,35 +1,13 @@
-# The published bootcrew base wipes /var (including the dpkg status file), so
-# apt/dpkg do not work in derived builds out of the box — but this image
-# needs them (e.g. `apt-cache policy proxmox-ve` must work, and the PVE
-# packages are installed with dependencies). The base is built from the
-# 2026-12-18 snapshot of debian unstable (see the commented snapshot URL in
-# its sources.list, and /usr/lib/modules/7.3.9+deb14-amd64), so replicate
-# the same package set on the same snapshot in a throwaway stage and copy
-# ONLY the dpkg database into the final image. The installed file content is
-# identical to the base for those packages; nothing from /usr is copied.
-FROM docker.io/library/debian:unstable-20261218 AS dpkg-db
-RUN printf 'Types: deb\nURIs: http://snapshot.debian.org/archive/debian/20261218T000000Z\nSuites: unstable\nComponents: main\nSigned-By: /usr/share/keyrings/debian-archive-keyring.pgp\n' \
-      > /etc/apt/sources.list.d/debian.sources \
-    && rm -f /etc/apt/sources.list \
-    && mkdir -p /var/lib/apt/lists/partial \
-    && apt-get update \
-    && DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends \
-       btrfs-progs bubblewrap dosfstools e2fsprogs fdisk firmware-linux-free \
-       linux-image-generic netplan.io libnss-resolve libnss-myhostname \
-       openssh-server skopeo podman systemd "systemd-boot*" systemd-resolved \
-       xfsprogs libostree-dev
-
 # Proxmox VE 9 on a bootc (composefs/ostree) Debian base.
 # Lab/evaluation image — see README.md for the accepted-risk list.
 #
-# Base image (ghcr.io/bootcrew/debian-bootc, Debian unstable/forky).
-# Pulled 2026-12-21; recorded digest:
-#   sha256:95e8d57037b9c44d8061121d718b53a43e369c96dd536fe01b5234ac8d9066a0
-# (created 2026-12-21, linux/amd64; floats on :latest until a build is
-# verified — see README.md for the digest of the verified build.)
-FROM ghcr.io/bootcrew/debian-bootc:latest
-
-COPY --from=dpkg-db /var/lib/dpkg /var/lib/dpkg
+# Base image: ghcr.io/kevindurb/debian-trixie (built from this repository,
+# see containers/debian-trixie/). Debian 13 (trixie) end to end, matching
+# PVE's own release. The base ships a working dpkg/apt (it preserves
+# /var/lib/dpkg), so package installation works without any snapshot
+# reconstruction.
+ARG DEBIAN_TRIXIE_BASE=ghcr.io/kevindurb/debian-trixie:latest
+FROM ${DEBIAN_TRIXIE_BASE}
 
 # No package may start a service while the image is being built.
 COPY policy-rc.d /usr/sbin/policy-rc.d
@@ -59,19 +37,10 @@ RUN printf 'Types: deb\nURIs: https://download.proxmox.com/debian/pve\nSuites: t
     > /etc/apt/sources.list.d/pve-no-subscription.sources \
     && apt-get update
 
-# PVE's trixie packages are built against trixie's Perl (perlapi-5.40.1) while
-# the base image ships unstable's perl 5.44. Add trixie as an additional suite
-# and pin *only* Perl packages (and perl-dependent ABI) to it so PVE's
-# dependency chain resolves; everything else keeps coming from unstable.
-# See README.md ("Debian sid vs trixie skew").
-RUN printf 'Types: deb\nURIs: http://deb.debian.org/debian\nSuites: trixie\nComponents: main\nSigned-By: /usr/share/keyrings/debian-archive-keyring.pgp\n' \
-        > /etc/apt/sources.list.d/debian-trixie.sources \
-    && printf 'Package: *perl*\nPin: release n=trixie\nPin-Priority: 1001\n' \
-        > /etc/apt/preferences.d/trixie-perl \
-    && apt-get update
-
-# Tailscale apt repository: official repo, sid suite (matches the unstable
-# base). Official keyring download; sha256 verified at build time.
+# Tailscale apt repository: official repo, sid suite (Tailscale publishes no
+# trixie-specific packages; sid's have no distro-specific dependencies and
+# install cleanly on trixie). Official keyring download; sha256 verified at
+# build time.
 #   https://pkgs.tailscale.com/stable/debian/sid.noarmor.gpg
 #   sha256: 3e03dacf222698c60b8e2f990b809ca1b3e104de127767864284e6c228f1fb39
 #   key fingerprint: 2596 A99E AAB3 3821 893C 0A79 458C A832 957F 5868
@@ -108,9 +77,8 @@ RUN set -eux; \
         ln -sf /bin/true "$hook"; \
     done
 
-# --- Task 3.2: install the Proxmox kernel (meta pinned to the current
-# default series, currently 7.0.14-35-pve), then purge the Debian kernel so
-# exactly one /usr/lib/modules/<kver> tree remains.
+# --- Task 3.2: install the Proxmox kernel (meta from proxmox-default-kernel),
+# then purge the Debian kernel so exactly one /usr/lib/modules/<kver> tree remains.
 RUN DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends \
         proxmox-default-kernel
 RUN set -eux; \
@@ -167,9 +135,8 @@ RUN set -eux; \
           /etc/systemd/system/multi-user.target.wants/systemd-networkd.service \
           /etc/systemd/system/network-online.target.wants/systemd-networkd-wait-online.service
 RUN DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends ifupdown2
-# NB: the base image ships a static /etc/resolv.conf (1.1.1.1/1.0.0.1), which is
-# fine with systemd-resolved masked. Build-time RUN steps see the host's
-# bind-mounted resolv.conf instead, so we never touch it here.
+# NB: whatever /etc/resolv.conf ships in the base, build-time RUN steps see
+# the host's bind-mounted resolv.conf, so we never touch it here.
 RUN mkdir -p /etc/network/interfaces.d \
     && printf '%s\n' \
         '# Proxmox VE host network configuration.' \
@@ -218,9 +185,11 @@ RUN mkdir -p /etc/apparmor.d/local \
         > /etc/apparmor.d/local/usr.sbin.chronyd
 
 # --- Task 6.1: Proxmox VE userland. policy-rc.d keeps every postinst from
-# starting services during the build. ostree satisfies bootc's runtime dep.
-RUN DEBIAN_FRONTEND=noninteractive apt-get install -y --allow-downgrades --no-install-recommends \
-        proxmox-ve zfsutils-linux chrony ostree \
+# starting services during the build. ostree is intentionally NOT installed
+# from apt: the base image ships ostree 2025.7 built from source (trixie only
+# has 2025.2, which bootc cannot use); trixie's package would overwrite it.
+RUN DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends \
+        proxmox-ve zfsutils-linux chrony \
     && rm -f /etc/apt/sources.list.d/pve-enterprise.sources
 
 # --- Task 6.2: enable PVE services for first boot. chrony replaces the
@@ -234,9 +203,9 @@ RUN rm -rf /boot/* \
     && rm -rf /var/log/* /var/cache/apt/* /var/lib/apt/lists/* /var/cache/debconf \
     && rm -rf /var/tmp/*
 
-# --- FHS repair: the base image ships an empty /var, so recreate the
-# directories and symlinks Debian packages expect at runtime (without these,
-# pvedaemon/pveproxy fail to create lock files, apt cannot update, etc.).
+# --- FHS repair: the base image ships dpkg state but not the empty runtime
+# directories Debian packages expect (without these, pvedaemon/pveproxy fail
+# to create lock files, apt cannot update, etc.). Idempotent.
 RUN ln -sfn /run/lock /var/lock \
     && ln -sfn spool/mail /var/mail \
     && install -d -m 1777 /var/spool/mail \
@@ -248,4 +217,3 @@ RUN ln -sfn /run/lock /var/lock \
     && mkdir -p /var/lib/dpkg/updates /var/lib/dpkg/info /var/lib/dpkg/alternatives \
     && touch /var/log/dpkg.log \
     && chmod 755 /var/backups /var/lib/dpkg /var/lib/apt /var/cache/apt /var/log/apt
-

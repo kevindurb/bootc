@@ -5,7 +5,10 @@ Bootable, composefs/ostree-based **Proxmox VE 9** hypervisor image for
 deployed with `bootc` — whole-image atomic upgrades and rollbacks, no
 in-place package mutation.
 
-- **Base**: `ghcr.io/bootcrew/debian-bootc:latest` (Debian unstable/forky)
+- **Base**: `ghcr.io/kevindurb/debian-trixie:latest` (Debian 13 trixie,
+  built from this repository — see `containers/debian-trixie/`). One Debian
+  release end to end: base, PVE packages, and dependency pins all come from
+  trixie (Tailscale: its `sid` suite, which ships no trixie-specific packages).
 - **PVE packages**: `pve-no-subscription` repo (trixie) from download.proxmox.com
 - **Kernel**: stock `proxmox-kernel-*-pve` (ZFS in-tree); the Debian
   `linux-image-*` kernel is removed, exactly one `/usr/lib/modules/<kver>` tree
@@ -23,29 +26,25 @@ in-place package mutation.
 $ sudo podman build -t localhost/proxmox-ve containers/proxmox-ve
 ```
 
+(To build against a locally-built base instead of the published one:
+`sudo podman build --build-arg DEBIAN_TRIXIE_BASE=localhost/debian-trixie:local -t localhost/proxmox-ve .`)
+
 (or `cd containers/proxmox-ve && sudo podman build -t localhost/proxmox-ve .`)
 
 Notes on what the build does and why:
 
-- The bootcrew base image ships **no dpkg database** (`/var` is wiped by
-  `bootc-rootfs.sh`). The Containerfile therefore recreates a dpkg status in a
-  throwaway `dpkg-db` stage using the *same* snapshot the base was built from
-  (`debian:unstable-20261218` + snapshot.debian.org @ 20261218T000000Z) and
-  copies only `/var/lib/dpkg` into the final image. This is what makes
-  `apt-get`/`dpkg -l` work inside the image.
-- PVE's trixie packages are built against trixie's Perl (`perlapi-5.40.1`)
-  while the unstable base carries perl 5.44. A targeted pin
-  (`*perl* → trixie, priority 1001` in `/etc/apt/preferences.d/trixie-perl`)
-  keeps the PVE dependency chain resolvable; everything else stays on
-  unstable. Downgrades: `perl-base`, `libtext-charwidth-perl`.
+- The base image preserves its dpkg database (`/var/lib/dpkg`), so `apt` and
+  `dpkg` work in derived builds out of the box — no snapshot reconstruction.
+  Everything in the image comes from trixie (plus PVE's and Tailscale's repos);
+  there is no cross-release pinning anywhere.
 - The `proxmox-kernel-helper` / `proxmox-boot-tool` / `zz-proxmox-boot`
   hooks are diverted to `/bin/true` before any PVE package is installed —
   they manage legacy ESP/GRUB boot entries and would fight bootc's boot path.
 - The PVE enterprise repo (`enterprise.proxmox.com`) that `proxmox-ve` pulls
   in by default is removed; this image uses `pve-no-subscription` only.
 - `/var/lock → /run/lock`, `/var/mail → /var/spool/mail` and the various
-  package-created `/var` directories that the wiped base lacks are recreated
-  so daemons (pvedaemon, pveproxy, dpkg, apt) work at runtime.
+  `/var` directories the packages expect are recreated so daemons
+  (pvedaemon, pveproxy, dpkg, apt) work at runtime.
 - A local AppArmor override for `chronyd` (`/etc/apparmor.d/local/usr.sbin.chronyd`)
   grants the disconnected-path notify/journal writes this kernel enforces;
   without it chrony exits at startup (`Could not send notification to
@@ -53,8 +52,9 @@ Notes on what the build does and why:
 - chrony is enabled and `systemd-timesyncd` masked (Debian enables timesyncd
   by default; two NTP clients are worse than one).
 - The official Tailscale apt repo (`https://pkgs.tailscale.com/stable/debian`,
-  `sid` suite — no `trixie`-specific dependencies, matches the unstable
-  base) is added with its keyring pinned by sha256 at build time
+  `sid` suite — no trixie-specific packages exist and Tailscale's packages
+  have no distro-specific dependencies) is added with its keyring pinned by
+  sha256 at build time
   (`sid.noarmor.gpg`, sha256 `3e03dacf222698c60b8e2f990b809ca1b3e104de127767864284e6c228f1fb39`,
   key fingerprint `2596 A99E AAB3 3821 893C 0A79 458C A832 957F 5868`,
   Tailscale Inc. package repository signing key). If the key ever rotates,
@@ -67,15 +67,17 @@ Notes on what the build does and why:
   upgrades, and rollbacks. To use, for example, an ephemeral auth key passed
   at `tailscale up` time, keep it out of the image and out of git.
 
-Lint (verified in this tree):
+Lint (run after building):
 
 ```console
 $ sudo podman run --rm localhost/proxmox-ve bootc container lint
-# ... "Checks passed: 12", "lint exit=0"
-# (2 remaining warnings are expected: dpkg-shipped files under /var have no
-#  tmpfiles.d entries, and a few legacy passwd/group entries like `ceph` have
-#  no sysusers.d entries — both inherent to Debian packages.)
 ```
+
+Expect `Checks passed` with ~3 non-fatal warnings (non-empty `/run` and
+`/tmp` from package postinst, `_ssh` group without a sysusers.d entry,
+`/var` content without tmpfiles.d entries) — all inherent to the Debian
+packages and also present upstream.
+
 
 ## Deploy / boot test
 
@@ -156,10 +158,9 @@ need to know about it. Check enrollment with `tailscale status`
 This image is a **lab/evaluation** build. The following are known and
 accepted:
 
-- **Debian unstable base with trixie-pinned PVE packages** — sid is a moving
-  target and PVE packages target trixie; a future sid transition can break
-  co-installability. Rebuild deliberately; verify `apt-cache policy` in
-  build logs; revisit pinning if this grows beyond lab use.
+- **Single-release base, tracked deliberately** — trixie is a moving target
+  only at point releases; rebuild after each point release or when PVE bumps.
+  Verify `apt-cache policy` in build logs; the base rebuilds weekly via CI.
 - **No Secure Boot** — the Proxmox kernel is not SB-signed. Do not enroll or
   expect MOKs.
 - **Rollback is node-local** — `bootc rollback` never rewinds pmxcfs, VM
@@ -173,8 +174,12 @@ accepted:
 - **`proxmox-kernel-helper` is diverted to `/bin/true`** — a future PVE
   behavior change masked by the diversion could go unnoticed. Build logs and
   the boot test are the safety net; revisit after PVE major upgrades.
-- **bootcrew base is a POC** with a daily-rebuild cadence — pin by digest
-  once a build is verified (see below), and treat the image as lab-only.
+- **The `debian-trixie` base is maintained in this repo** — we own its build,
+  CI, and upstream-porting (ostree is built from source because trixie ships
+  2025.2 and bootc needs ≥ 2025.3). If it breaks, this image breaks; treat the
+  weekly base rebuild as part of this image's provenance. It is POC-grade
+  like the rest of the stack — pin by digest once a build is verified (see
+  below), and treat the image as lab-only.
 - **No production support** — clustering, HA, QDevice, ZFS pool creation,
   guest provisioning, and production hardening are all out of scope.
 
@@ -182,31 +187,30 @@ accepted:
 
 | Item | Value |
 |---|---|
-| Base image (pulled 2026-12-21) | `ghcr.io/bootcrew/debian-bootc:latest` @ `sha256:95e8d57037b9c44d8061121d718b53a43e369c96dd536fe01b5234ac8d9066a0` (created 2026-12-21, linux/amd64) |
-| dpkg-db stage base | `debian:unstable-20261218` (snapshot `20261218T000000Z`; matches the base image's apt snapshot) |
+| Base image (used for the 2026-12-29 rebase) | `ghcr.io/kevindurb/debian-trixie:latest` (built from this repository, `containers/debian-trixie/`; see its README for build details, upstream provenance, and the ostree-from-source note). Local verification builds used `localhost/debian-trixie:local-amd64` until CI publishes the amd64 base. |
 | PVE archive keyring | `proxmox-archive-keyring-trixie.gpg` (bookworm+trixie keys), sha256 `136673be77aba35dcce385b28737689ad64fd785a797e57897589aed08db6e45` (verified at build time via `ADD --checksum`) |
 | Tailscale repo keyring | `sid.noarmor.gpg` (Tailscale Inc. package repository signing key, fingerprint `2596 A99E AAB3 3821 893C 0A79 458C A832 957F 5868`), sha256 `3e03dacf222698c60b8e2f990b809ca1b3e104de127767864284e6c228f1fb39` (verified at build time via `ADD --checksum`); repo `https://pkgs.tailscale.com/stable/debian` (suite `sid`) |
-| Verified image | `ae5b2dfccf0d91fb01f694980633c577bd2e2422a0604d3df29fa1ebb6634b8a` (`sha256:36a95dfa4c358e8eaaefeede1c915069011027123823cc00e6f552d93ea749af`, built 2026-12-21) |
-| Debian package set | unstable @ 2026-12-18 snapshot (from base) + PVE trixie (proxmox-ve 9.3.0, pve-manager 9.3.1, proxmox-kernel 7.0.14-35-pve) |
+| Debian package set | Debian 13 (trixie) end to end — base, PVE 9 packages (`proxmox-ve`, `pve-manager`, `proxmox-kernel`) from `pve-no-subscription`, `tailscale` from the Tailscale `sid` suite — no cross-release pinning, no foreign-release packages. |
 
-## Build verification (2026-12-21)
+## Build verification
 
-Tailscale addition (rebuilt 2026-12-21, not boot-tested): the image builds,
-`bootc container lint` exits 0 (same 2 expected warnings), the build log
-shows `sid InRelease` fetched from `pkgs.tailscale.com` and
-`tailscale 1.106.6` installed from it, `apt-cache policy tailscale` shows
-`Candidate: 1.106.6` from `pkgs.tailscale.com`, `dpkg -l tailscale` shows
-the package installed, and `systemctl is-enabled tailscaled.service` →
-`enabled`. The QEMU boot test was **not** re-run for the Tailscale addition;
-`tailscale status` on a booted node and tailnet enrollment remain unverified.
-The rebuilt image carries kernel `7.0.14-36-pve` (the `-35` references below
-are from the earlier verified build).
+_Status as of 2026-12-29: the `debian-trixie` base image builds and passes
+`bootc container lint` (arm64, locally) with dpkg/apt functional and trixie-only
+apt sources. The amd64 build of the base runs in CI — qemu-user emulation on
+the arm64 dev host segfaults rustc, so local amd64 builds are not possible.
+The amd64 PVE rebuild and its boot test have **not** been run yet; they happen
+once CI publishes the amd64 base. The 2026-12-21 verification below applied to
+the pre-rebase image (Debian unstable base) and is retained for historical
+context only._
 
-Verified on this checkout, in QEMU/KVM (OVMF, q35, 4 vCPU, 8 GB RAM,
-`-enable-kvm`), booting the raw disk image produced by the commands above
-(note: boot-tested via a throwaway test variant identical except for
-`/etc/network/interfaces` and `/etc/hosts` pointing at the QEMU NIC/subnet,
-and an SSH public key injected at install time via `--root-ssh-authorized-keys`):
+### Historical: verification of the pre-rebase image (2026-12-21, superseded)
+
+Verified on the pre-rebase build (Debian unstable base), QEMU/KVM (OVMF, q35,
+4 vCPU, 8 GB RAM), booting the raw disk image produced by the commands in
+"Deploy / boot test" below (boot-tested via a throwaway test variant
+identical except for `/etc/network/interfaces` and `/etc/hosts` pointing at
+the QEMU NIC/subnet, and an SSH public key injected at install time via
+`--root-ssh-authorized-keys`):
 
 - `systemctl is-system-running` → `running`; `systemctl --failed` empty (cold boot)
 - `uname -r` → `7.0.14-35-pve` (exactly one `/usr/lib/modules/<kver>` tree)
@@ -215,13 +219,12 @@ and an SSH public key injected at install time via `--root-ssh-authorized-keys`)
   `pvestatd`, `pve-firewall`, `pve-ha-crm`, `pve-ha-lrm`, `spiceproxy`,
   `chrony` all `active`
 - `modprobe zfs` succeeds; `zpool --version` → `zfs-2.4.4-pve1`
-  (ZFS modules live in `/usr/lib/modules/7.0.14-35-pve/zfs/`)
 - `/etc/pve` (pmxcfs) mounted as fuse
 - `ip link show vmbr0` → bridge present, UP
 - `https://localhost:8006/` returns HTTP 200 (PVE web UI; self-signed cert,
   no validity requirement)
 - `apt-get update` works inside the guest; `dpkg -l` lists all PVE packages
-- `bootc container lint` exits 0 (`Checks passed: 12`; see notes above)
+- `bootc container lint` exits 0
 
 Build command used for the verified image:
 

@@ -20,6 +20,12 @@ permissions:
   id-token: write
 
 jobs:
+  debian-trixie:
+    uses: ./.github/workflows/reusable-build.yml
+    secrets: inherit
+    with:
+      image: debian-trixie
+
   ha-assist:
     needs: []
     uses: ./.github/workflows/reusable-build.yml
