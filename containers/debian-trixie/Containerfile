@@ -64,7 +64,10 @@ ENV RUSTUP_HOME=/tmp/rust
 WORKDIR /build
 RUN --mount=type=bind,from=ctx,source=/,target=/ctx \
     curl --proto '=https' --tlsv1.2 -sSf "https://sh.rustup.rs" | sh -s -- --profile minimal -y && \
-    sh -c ". ${RUSTUP_HOME}/env ; /ctx/shared/build.sh"
+    sh -c ". ${RUSTUP_HOME}/env ; /ctx/shared/build.sh" && \
+    git clone --depth 1 --branch v0.4.1 https://github.com/coreos/bootupd.git /build-bootupd && \
+    cd /build-bootupd && . "${RUSTUP_HOME}/env" && \
+    make && make install-all PACKAGESYSTEM=dpkg DESTDIR=/output
 
 FROM base AS system
 COPY --from=builder /output /
