@@ -39,7 +39,7 @@ permissions:
 jobs:
   boottest:
     runs-on: ${{ inputs.runner }}
-    timeout-minutes: 60
+    timeout-minutes: 90
     env:
       IMAGE: ${{ inputs.image }}
       ARCH: ${{ inputs.arch }}
@@ -170,13 +170,21 @@ jobs:
         run: |
           set -euxo pipefail
           ssh_cmd=(ssh -o StrictHostKeyChecking=no -o UserKnownHostsFile=/dev/null -o BatchMode=yes -i "$SSH_KEY" -p 8122 root@127.0.0.1)
-          for i in $(seq 1 150); do
-            state=$("${ssh_cmd[@]}" 'systemctl is-system-running 2>/dev/null || true')
-            echo "systemd state: $state"
+          deadline=$(( $(date +%s) + 1500 ))
+          while :; do
+            # Tolerate the guest rebooting underneath us (e.g. bazzite's
+            # first-boot hardware setup reboots): ssh just fails until it
+            # comes back, so treat any failure as "not ready yet".
+            state=$("${ssh_cmd[@]}" 'systemctl is-system-running 2>/dev/null' || true)
             case "$state" in
-              running|degraded) break ;;
+              running|degraded) echo "systemd reached: $state"; break ;;
             esac
-            sleep 4
+            if [ "$(date +%s)" -ge "$deadline" ]; then
+              echo "::error::systemd did not reach running|degraded within 25 minutes (last state: '${state:-no response}')"
+              exit 1
+            fi
+            echo "systemd state: ${state:-no response}; waiting..."
+            sleep 5
           done
           "${ssh_cmd[@]}" 'systemctl is-system-running | grep -qE "running|degraded"'
           raw_failed=$("${ssh_cmd[@]}" 'systemctl --failed --no-legend --plain' || true)
