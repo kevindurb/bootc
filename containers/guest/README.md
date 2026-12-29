@@ -24,8 +24,31 @@ Consumed by:
 | `openssh-server` | Ansible transport |
 | `qemu-guest-agent` | clean PVE shutdown, fs-freeze for vzdump |
 | `chrony` | time sync |
+| `shadow-utils`, `passt`, `fuse-overlayfs`, `netavark`, `aardvark-dns` | rootless podman toolchain (userns helpers, pasta networking, overlay fallback, port mapping, container-name DNS) |
 
-Nothing else. No applications, no users, no keys, no tailscale state. If a
+## Rootless workloads (`core` user)
+
+Every quadlet in this image's consumers (homelab) runs as an unprivileged
+user, not root. The image provides:
+
+- **`core`** — uid/gid 1000 (mirrors Fedora CoreOS and the homelab NFS
+  export's ownership), locked password, bash shell, home `/home/core`
+  (lives on the persistent `/var`).
+- **Linger** — `/var/lib/systemd/linger/core` is baked in, so the `core`
+  user manager starts at boot and user quadlets (`~core/.config/containers/systemd/*.container`,
+  `WantedBy=default.target`) start without any login.
+- **subuid/subgid** — `core:100000:65536` in both files.
+- **Nothing else** — no SSH keys, no Tailscale identity, no lingering
+  system objects beyond the marker file.
+
+Verification: boot the image and run
+`runuser -u core -- env XDG_RUNTIME_DIR=/run/user/1000 podman info`;
+expect `host.security.rootless: true`. A quadlet in
+`~core/.config/containers/systemd/` with `[Install] WantedBy=default.target`
+shows up under `default.target.wants` after `systemctl --user daemon-reload`.
+
+Nothing else beyond the `core` workload user described below. No
+applications, no keys, no tailscale state. If a
 playbook seems to need a package this image doesn't have, the fix is an
 image change here — not `dnf` at converge time (the root filesystem is
 read-only composefs; package mutation at runtime is unsupported).

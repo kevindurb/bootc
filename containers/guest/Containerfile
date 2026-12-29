@@ -5,17 +5,44 @@ FROM quay.io/fedora/fedora-bootc:44
 # The image is the OS; Ansible (in kevindurb/homelab) owns everything else.
 # Do not add applications here.
 RUN dnf5 install --assumeyes \
+      aardvark-dns \
       chrony \
       cloud-init \
+      fuse-overlayfs \
+      netavark \
       openssh-server \
+      passt \
       podman \
       qemu-guest-agent \
+      shadow-utils \
       tailscale \
     && dnf5 clean all
 
 # /srv -> var/srv, but /var/srv doesn't exist in the base image and / is
 # read-only under composefs — without this, every `mkdir /srv/...` fails.
 RUN install -d -m 0755 /var/srv
+
+# systemd-sysusers/tmpfiles registrations for the core user (kept in sync
+# with the passwd/group entries created below; bootc lint wants both).
+COPY sysusers.conf /usr/lib/sysusers.d/50-core.conf
+COPY tmpfiles.conf /usr/lib/tmpfiles.d/50-core.conf
+
+# `core` (uid/gid 1000, mirrors Fedora CoreOS and the NFS export's ownership):
+# unprivileged account that runs every quadlet rootless. Locked password;
+# no per-guest identity is baked in — that stays cloud-init's job.
+RUN if getent passwd 1000 >/dev/null || getent group 1000 >/dev/null; then \
+      echo "uid/gid 1000 already in use in base image; refusing to shadow it" >&2; \
+      exit 1; \
+    fi \
+    && install -d -m 0755 -o root -g root /var/home \
+    && groupadd --gid 1000 core \
+    && useradd --uid 1000 --gid 1000 --create-home --home-dir /home/core \
+         --shell /bin/bash --comment "unprivileged workload user" core \
+    && sed -i '/^core:/d' /etc/subuid /etc/subgid \
+    && echo 'core:100000:65536' >> /etc/subuid \
+    && echo 'core:100000:65536' >> /etc/subgid \
+    && install -d -m 0755 -o root -g root /var/lib/systemd/linger \
+    && install -m 0644 -o root -g root /dev/null /var/lib/systemd/linger/core
 
 # Enabled, never enrolled: tailscaled runs but stays logged out until a
 # playbook runs `tailscale up`. cloud-init drives per-clone identity
