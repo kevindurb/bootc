@@ -6,8 +6,8 @@ on:
       image:
         description: image to build
         type: string
-      arch:
-        description: architecture to build
+      arches:
+        description: comma-separated platforms to build (e.g. linux/amd64,linux/arm64)
         type: string
         default: linux/amd64
   workflow_call:
@@ -15,15 +15,64 @@ on:
       image:
         description: image to build
         type: string
-      arch:
-        description: architecture to build
+      arches:
+        description: comma-separated platforms to build (e.g. linux/amd64,linux/arm64)
         type: string
         default: linux/amd64
 
 jobs:
+  prepare:
+    runs-on: ubuntu-latest
+    outputs:
+      matrix: ${{ steps.calc.outputs.matrix }}
+      multi: ${{ steps.calc.outputs.multi }}
+      tags: ${{ steps.meta.outputs.tags }}
+      labels: ${{ steps.meta.outputs.labels }}
+    steps:
+      - name: Compute build matrix
+        id: calc
+        run: |
+          set -euo pipefail
+          IFS=',' read -ra parts <<< "${{ inputs.arches }}"
+          archs=()
+          for p in "${parts[@]}"; do
+            p="$(echo "$p" | xargs)"
+            case "$p" in
+              linux/amd64|linux/arm64) ;;
+              *) echo "::error::unsupported platform '$p' (expected linux/amd64 or linux/arm64)"; exit 1 ;;
+            esac
+            archs+=("\"$p\"")
+          done
+          if [ ${#archs[@]} -eq 0 ]; then
+            echo "::error::arches input resolved to nothing"; exit 1
+          fi
+          printf 'matrix={"platform":[%s]}\n' "$(IFS=,; echo "${archs[*]}")" >> "$GITHUB_OUTPUT"
+          if [ ${#archs[@]} -gt 1 ]; then
+            echo "multi=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "multi=false" >> "$GITHUB_OUTPUT"
+          fi
+      - name: Image Metadata
+        uses: docker/metadata-action@v6
+        id: meta
+        with:
+          images: |
+            ghcr.io/kevindurb/${{ inputs.image }}
+          labels: |
+            io.artifacthub.package.readme-url=https://raw.githubusercontent.com/${{ github.repository }}/main/README.md
+            org.opencontainers.image.title=${{ inputs.image }}
+          tags: |
+            type=raw,value=latest
+            type=schedule,pattern={{date 'YYYY.MM.DD'}}
+            type=sha
+
   build-images:
-    name: Build and push image
-    runs-on: ${{ inputs.arch == 'linux/amd64' && 'ubuntu-latest' || 'ubuntu-24.04-arm'}}
+    needs: [prepare]
+    strategy:
+      fail-fast: false
+      matrix: ${{ fromJSON(needs.prepare.outputs.matrix) }}
+    name: Build and push image (${{ matrix.platform }})
+    runs-on: ${{ matrix.platform == 'linux/arm64' && 'ubuntu-24.04-arm' || 'ubuntu-latest' }}
 
     permissions:
       contents: read
@@ -37,21 +86,29 @@ jobs:
       - name: Install Podman and Buildah
         run: sudo apt update && sudo apt install -y buildah podman
 
-      - name: Image Metadata
-        uses: docker/metadata-action@v6
-        id: meta
-        with:
-          images: |
-            ghcr.io/kevindurb/${{ inputs.image }}
-
-          labels: |
-            io.artifacthub.package.readme-url=https://raw.githubusercontent.com/${{ github.repository }}/main/README.md
-            org.opencontainers.image.title=${{ inputs.image }}
-
-          tags: |
-            type=raw,value=latest
-            type=schedule,pattern={{date 'YYYY.MM.DD'}}
-            type=sha
+      - name: Compute publish tags
+        id: tags
+        env:
+          TAGS: ${{ needs.prepare.outputs.tags }}
+          MULTI: ${{ needs.prepare.outputs.multi }}
+          PLATFORM: ${{ matrix.platform }}
+        run: |
+          set -euo pipefail
+          suffix="${PLATFORM#*/}"
+          if [ "$MULTI" = "true" ]; then
+            # multi-arch: push arch-suffixed intermediates; the manifest job
+            # assembles the shared tags afterwards
+            printf '%s\n' "$TAGS" | sed "s/\$/-${suffix}/" > tags.txt
+          else
+            printf '%s\n' "$TAGS" > tags.txt
+          fi
+          cat tags.txt
+          {
+            echo 'tags<<EOF'
+            cat tags.txt
+            echo 'EOF'
+          } >> "$GITHUB_OUTPUT"
+          echo "cache=buildcache-${{ inputs.image }}-${suffix}" >> "$GITHUB_OUTPUT"
 
       - name: Login to GitHub Container Registry
         uses: redhat-actions/podman-login@v2.0
@@ -68,25 +125,27 @@ jobs:
           squash: false
           layers: true
           extra-args: |
-            --cache-from=ghcr.io/${{ github.repository_owner }}/buildcache-${{ inputs.image }}
-            --cache-to=ghcr.io/${{ github.repository_owner }}/buildcache-${{ inputs.image }}
+            --cache-from=ghcr.io/${{ github.repository_owner }}/${{ steps.tags.outputs.cache }}
+            --cache-to=ghcr.io/${{ github.repository_owner }}/${{ steps.tags.outputs.cache }}
             --cache-ttl=72h
           context: ./containers/${{inputs.image}}
           containerfiles: |
             ./containers/${{inputs.image}}/Containerfile
-          tags: ${{ steps.meta.outputs.tags }}
-          labels: ${{ steps.meta.outputs.labels }}
-          platforms: ${{ inputs.arch }}
+          tags: ${{ steps.tags.outputs.tags }}
+          labels: ${{ needs.prepare.outputs.labels }}
+          platforms: ${{ matrix.platform }}
 
       - name: Push Image to GHCR
-        uses: redhat-actions/push-to-registry@v3.0.0
         id: push
+        uses: redhat-actions/push-to-registry@v3.0.0
         with:
-          tags: ${{ steps.meta.outputs.tags }}
+          tags: ${{ steps.tags.outputs.tags }}
 
       - uses: sigstore/cosign-installer@v3.10.1
+        if: needs.prepare.outputs.multi != 'true'
 
       - name: Sign container image
+        if: needs.prepare.outputs.multi != 'true'
         run: |
           images=""
           for tag in ${TAGS}; do
@@ -94,6 +153,52 @@ jobs:
           done
           cosign sign --yes --key env://COSIGN_PRIVATE_KEY ${images}
         env:
-          TAGS: ${{ steps.meta.outputs.tags }}
+          TAGS: ${{ steps.tags.outputs.tags }}
           COSIGN_PRIVATE_KEY: ${{ secrets.SIGNING_SECRET }}
           DIGEST: ${{ steps.push.outputs.digest }}
+
+  manifest:
+    if: needs.prepare.outputs.multi == 'true'
+    needs: [prepare, build-images]
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      packages: write
+      id-token: write
+    steps:
+      - name: Install Podman
+        run: sudo apt update && sudo apt install -y podman
+
+      - name: Login to GitHub Container Registry
+        uses: redhat-actions/podman-login@v2.0
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Assemble and push multi-arch manifests
+        env:
+          TAGS: ${{ needs.prepare.outputs.tags }}
+        run: |
+          set -euo pipefail
+          repo="ghcr.io/${{ github.repository_owner }}/${{ inputs.image }}"
+          while IFS= read -r tag; do
+            [ -z "$tag" ] && continue
+            echo "assembling $tag"
+            podman manifest rm "$tag" 2>/dev/null || true
+            podman manifest create "$tag" "${tag}-amd64" "${tag}-arm64"
+            podman manifest push "$tag" "docker://${tag}"
+          done <<< "$TAGS"
+
+      - uses: sigstore/cosign-installer@v3.10.1
+
+      - name: Sign manifest lists
+        run: |
+          images=""
+          for tag in ${TAGS}; do
+            images+="${tag} "
+          done
+          cosign sign --yes --key env://COSIGN_PRIVATE_KEY ${images}
+        env:
+          TAGS: ${{ needs.prepare.outputs.tags }}
+          COSIGN_PRIVATE_KEY: ${{ secrets.SIGNING_SECRET }}

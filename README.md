@@ -41,6 +41,10 @@ task qemu:qemu-x86_64
 | `wg-hub` | uCore | WireGuard VPN gateway |
 | `apx` | Golang | Vanilla OS package manager |
 
+`guest`, `debian-trixie`, and `proxmox-ve` are published as multi-arch
+(`linux/amd64` + `linux/arm64`) manifest lists — pulls resolve the right
+arch automatically. All other images are `linux/amd64` only.
+
 ## SSH post-quantum key exchange
 
 The Kinoite-based images (including `workstation`, `htpc`, `tablet`,

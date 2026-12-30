@@ -75,7 +75,8 @@ COPY --from=ostree-build /ostree-root/ /
 
 RUN --mount=type=tmpfs,dst=/tmp --mount=type=tmpfs,dst=/root --mount=type=tmpfs,dst=/boot \
     apt update -y && \
-  apt install -y btrfs-progs bubblewrap dosfstools e2fsprogs fdisk firmware-linux-free linux-image-generic netplan.io libnss-resolve libnss-myhostname openssh-server skopeo podman systemd systemd-boot* systemd-resolved xfsprogs \
+  KERNEL_PKG="$(case "$(dpkg --print-architecture)" in amd64) echo linux-image-generic ;; arm64) echo linux-image-arm64 ;; *) echo "unsupported architecture: $(dpkg --print-architecture)" >&2; exit 1 ;; esac)" && \
+  apt install -y btrfs-progs bubblewrap dosfstools e2fsprogs fdisk firmware-linux-free "$KERNEL_PKG" netplan.io libnss-resolve libnss-myhostname openssh-server skopeo podman systemd systemd-boot* systemd-resolved xfsprogs \
     libglib2.0-0t64 libmount1 libblkid1 libarchive13t64 libcap2 libgpgme11t64 libselinux1 \
     liblzma5 libzstd1 zlib1g libfuse3-4 libext2fs2t64 dracut zstd && \
   ldconfig && \

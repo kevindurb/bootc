@@ -73,7 +73,10 @@ jobs:
           ctx=$(mktemp -d /tmp/boottest-ctx.XXXXXX)
           DOCKERFILE="$ctx.Dockerfile"
           have_overlay=0
-          if [ -d "tests/boottest/${IMAGE}/overlay" ]; then
+          if [ -d "tests/boottest/${IMAGE}/overlay.${ARCH}" ]; then
+            cp -a "tests/boottest/${IMAGE}/overlay.${ARCH}/." "$ctx/"
+            have_overlay=1
+          elif [ -d "tests/boottest/${IMAGE}/overlay" ]; then
             cp -a "tests/boottest/${IMAGE}/overlay/." "$ctx/"
             have_overlay=1
           fi
@@ -223,6 +226,6 @@ jobs:
         if: always()
         uses: actions/upload-artifact@v4
         with:
-          name: boottest-serial-${{ inputs.image }}
+          name: boottest-serial-${{ inputs.image }}-${{ inputs.arch }}
           path: ${{ env.SERIAL_LOG }}
           retention-days: 7

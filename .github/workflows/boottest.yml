@@ -31,6 +31,8 @@ jobs:
             {"image":"debian-trixie"},
             {"image":"proxmox-ve"},
             {"image":"guest","bootloader":"grub"},
+            {"image":"proxmox-ve","arch":"arm64","runner":"ubuntu-24.04-arm"},
+            {"image":"guest","arch":"arm64","runner":"ubuntu-24.04-arm","bootloader":"grub"},
             {"image":"kinoite","disk_gb":20,"bootloader":"grub"},
             {"image":"macbook","disk_gb":20,"bootloader":"grub"},
             {"image":"family-macbook","disk_gb":20,"bootloader":"grub"},

@@ -4,7 +4,9 @@ set -e
 
 uname -r | grep -q pve
 pveversion
-ip -o link show enp0s2
+nic=$(ip -o link show | awk -F': ' '{print $2}' | grep -E '^(en|eth)' | grep -v '^lo$' | head -1)
+test -n "$nic" || { echo "no external NIC found" >&2; exit 1; }
+ip -o link show "$nic"
 modprobe zfs
 zpool --version
 systemctl is-active --quiet pveproxy pvedaemon pve-cluster pvestatd

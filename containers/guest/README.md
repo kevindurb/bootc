@@ -61,7 +61,11 @@ $ podman build -t localhost/guest containers/guest
 
 CI builds and pushes `ghcr.io/kevindurb/guest:{latest,YYYY.MM.DD,<sha>}`
 on pushes touching `containers/guest/` or weekly (see
-`.github/workflows/build.yml`); images are cosign-signed.
+`.github/workflows/build.yml`); images are cosign-signed. The shared tags
+are multi-arch manifest lists covering `linux/amd64` and `linux/arm64`
+(built on native runners; per-arch intermediates are tagged `<tag>-amd64` /
+`<tag>-arm64`), so `podman pull ghcr.io/kevindurb/guest` does the right
+thing on either architecture.
 
 ## Accepted risks
 

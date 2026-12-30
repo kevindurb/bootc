@@ -85,6 +85,7 @@ jobs:
     secrets: inherit
     with:
       image: debian-trixie
+      arches: linux/amd64,linux/arm64
 
   guest:
     needs: [changes]
@@ -93,6 +94,7 @@ jobs:
     secrets: inherit
     with:
       image: guest
+      arches: linux/amd64,linux/arm64
 
   proxmox-ve:
     needs: [changes, debian-trixie]
@@ -101,6 +103,7 @@ jobs:
     secrets: inherit
     with:
       image: proxmox-ve
+      arches: linux/amd64,linux/arm64
 
   ha-assist:
     needs: [changes]
@@ -109,7 +112,7 @@ jobs:
     secrets: inherit
     with:
       image: ha-assist
-      arch: linux/arm64
+      arches: linux/arm64
 
   dev-scripts:
     needs: [changes]
@@ -150,7 +153,7 @@ jobs:
     secrets: inherit
     with:
       image: m1-macbook
-      arch: linux/arm64
+      arches: linux/arm64
 
   steamdeck:
     needs: [changes, dev-scripts]

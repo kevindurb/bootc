@@ -19,7 +19,10 @@ sid with trixie packages pinned on top.
 - **DPKG is intact**: unlike upstream bootcrew, `/var/lib/dpkg` is preserved
   (upstream wipes all of `/var`), so `dpkg -l` and `apt` work out of the box.
 - Builds are published to `ghcr.io/kevindurb/debian-trixie`
-  (`latest`, dated, `sha` tags) by `.github/workflows/build.yml`; linux/amd64.
+  (`latest`, dated, `sha` tags) by `.github/workflows/build.yml`; the
+  shared tags are multi-arch manifest lists covering `linux/amd64` and
+  `linux/arm64` (per-arch intermediates are tagged `<tag>-amd64` /
+  `<tag>-arm64`).
 
 ## Build
 
@@ -29,7 +32,11 @@ $ podman build -t localhost/debian-trixie containers/debian-trixie
 
 Notes:
 
-- Builds on linux/arm64 as well; CI publishes linux/amd64.
+- Builds on linux/arm64 as well; CI publishes both architectures as a
+  manifest list on the shared tags (the `-amd64`/`-arm64` suffixed tags are
+  kept for per-arch pulls and debugging). On arm64 the kernel package is
+  `linux-image-arm64` — `linux-image-generic` does not exist there — select
+  it with `dpkg --print-architecture` as the Containerfile does.
 - The builder stage compiles bootc (Rust) and ostree (C); expect several
   minutes even on a fast machine.
 - Downloads: `debian:trixie`, two source tarballs (crates.io via cargo, the

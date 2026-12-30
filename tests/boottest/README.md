@@ -6,6 +6,7 @@ Per-image fixtures for the boot test (`.github/workflows/boottest.yml`, driven b
 ```
 tests/boottest/<image>/
   overlay/         # optional; contents are COPYed over the pulled image before booting
+  overlay.<arch>/  # optional; like overlay/ but only for that arch (e.g. overlay.arm64/); preferred over overlay/ when both exist and the leg runs that arch
   verify.sh        # optional; run over SSH after the common boot bar passes
   ignore-units     # optional; units allowed to be in failed state (see below)
 ```
@@ -43,6 +44,11 @@ image cannot boot under slirp as-is. Example: `proxmox-ve/overlay/` replaces
 to match, because the image ships a static `vmbr0` bridge config aimed at real
 deployments.
 
+When the arch-specific overlay `overlay.<arch>/` (e.g. `overlay.arm64/`)
+exists, the leg for that arch uses it instead of `overlay/` — use it when the
+fixture content differs by architecture (the aarch64 `virt` machine names the
+slirp NIC `enp0s1`, not `enp0s2`). See `proxmox-ve/overlay.arm64/`.
+
 ## `verify.sh`
 
 Executed over SSH as root after the common bar passes:
@@ -68,8 +74,11 @@ To iterate on a single leg without running the whole matrix:
 gh workflow run boottest.yml --field only=steamdeck
 ```
 
+`only=<image>` selects every matrix leg for that image — for images with
+both an amd64 and an arm64 leg (`guest`, `proxmox-ve`) both run.
+
 ## Debugging a failing leg
 
-Download the `serial-<image>` artifact from the failed run. Run the steps from
+Download the `boottest-serial-<image>-<arch>` artifact from the failed run. Run the steps from
 `reusable-boottest.yml` locally with the same commands; the only runner-specific
 bits are package install and `/dev/kvm` access.
