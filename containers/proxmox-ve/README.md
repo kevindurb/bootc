@@ -203,8 +203,8 @@ accepted:
 | Item | Value |
 |---|---|
 | Base image | `ghcr.io/kevindurb/debian-trixie:latest` (multi-arch manifest list: linux/amd64 + linux/arm64; signed with the repo cosign key, rebuilt weekly and on relevant commits — see the image's `org.opencontainers.image.revision` label for the exact commit; built from this repository, see `containers/debian-trixie/`) |
-| PVE archive keyring | `proxmox-archive-keyring-trixie.gpg` (bookworm+trixie keys), sha256 `136673be77aba35dcce385b28737689ad64fd785a797e57897589aed08db6e45` (verified at build time via `ADD --checksum`) |
-| Tailscale repo keyring | `sid.noarmor.gpg` (Tailscale Inc. package repository signing key, fingerprint `2596 A99E AAB3 3821 893C 0A79 458C A832 957F 5868`), sha256 `3e03dacf222698c60b8e2f990b809ca1b3e104de127767864284e6c228f1fb39` (verified at build time via `ADD --checksum`); repo `https://pkgs.tailscale.com/stable/debian` (suite `sid`) |
+| PVE archive keyring | `proxmox-archive-keyring-trixie.gpg` (bookworm+trixie keys), sha256 `136673be77aba35dcce385b28737689ad64fd785a797e57897589aed08db6e45` (verified at build time via curl + sha256sum -c) |
+| Tailscale repo keyring | `sid.noarmor.gpg` (Tailscale Inc. package repository signing key, fingerprint `2596 A99E AAB3 3821 893C 0A79 458C A832 957F 5868`), sha256 `3e03dacf222698c60b8e2f990b809ca1b3e104de127767864284e6c228f1fb39` (verified at build time via curl + sha256sum -c); repo `https://pkgs.tailscale.com/stable/debian` (suite `sid`) |
 | Debian package set | Debian 13 (trixie) end to end — base, PVE 9 packages (`proxmox-ve`, `pve-manager`, `proxmox-kernel`) from `pve-no-subscription`, `tailscale` from the Tailscale `sid` suite — no cross-release pinning, no foreign-release packages. |
 
 ## Build verification

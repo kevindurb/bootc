@@ -11,11 +11,13 @@ repo builds and publishes every image for linux/amd64 only.
 
 ## What Changes
 
-- `debian-trixie`, `proxmox-ve`, and `guest` SHALL build for `linux/amd64` and
-  `linux/arm64`, built natively on the matching CI runner
+- `debian-trixie`, `proxmox-ve`, `guest`, and `dev-scripts` SHALL build for
+  `linux/amd64` and `linux/arm64`, built natively on the matching CI runner
   (`ubuntu-latest` / `ubuntu-24.04-arm`), published to shared tags
   (`latest`, dated, `sha`) as multi-arch manifest lists. Existing amd64
-  consumers see no change. All other images stay amd64-only.
+  consumers see no change. All other images stay amd64-only (`dev-scripts` is
+  the one other arch-agnostic image: pure scripts, and already consumed by the
+  arm64 `m1-macbook` build).
 - `.github/workflows/reusable-build.yml` gains a multi-architecture mode:
   per-arch builds push arch-suffixed tags, then a manifest job assembles and
   signs the shared tags. Single-arch callers keep today's behavior. Per-arch

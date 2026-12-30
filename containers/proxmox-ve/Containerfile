@@ -22,17 +22,18 @@ RUN mkdir -p /var/lib/apt/lists/partial /var/cache/apt/archives/partial /var/log
     && chmod 0700 /var/roothome \
     && mkdir -p /var/lib/sgml-base /var/lib/man-db /var/cache/man /var/cache/debconf \
     && apt-get update \
-    && apt-get install -y --no-install-recommends ca-certificates \
+    && apt-get install -y --no-install-recommends ca-certificates curl \
     && rm -rf /var/lib/apt/lists/*
 
 # Proxmox VE apt repository: pve-no-subscription (trixie).
-# Official keyring download; sha256 verified at build time.
+# Official keyring download; sha256 verified at build time (curl + sha256sum
+# instead of ADD --checksum, which buildah < 1.34 does not support).
 #   https://enterprise.proxmox.com/debian/proxmox-archive-keyring-trixie.gpg
 #   sha256: 136673be77aba35dcce385b28737689ad64fd785a797e57897589aed08db6e45
-ADD --checksum=sha256:136673be77aba35dcce385b28737689ad64fd785a797e57897589aed08db6e45 \
-    https://enterprise.proxmox.com/debian/proxmox-archive-keyring-trixie.gpg \
-    /usr/share/keyrings/proxmox-archive-keyring.gpg
-RUN chmod 0644 /usr/share/keyrings/proxmox-archive-keyring.gpg
+RUN curl -fsSL https://enterprise.proxmox.com/debian/proxmox-archive-keyring-trixie.gpg \
+      -o /usr/share/keyrings/proxmox-archive-keyring.gpg \
+    && echo '136673be77aba35dcce385b28737689ad64fd785a797e57897589aed08db6e45  /usr/share/keyrings/proxmox-archive-keyring.gpg' | sha256sum -c - \
+    && chmod 0644 /usr/share/keyrings/proxmox-archive-keyring.gpg
 RUN printf 'Types: deb\nURIs: https://download.proxmox.com/debian/pve\nSuites: trixie\nComponents: pve-no-subscription\nSigned-By: /usr/share/keyrings/proxmox-archive-keyring.gpg\n' \
     > /etc/apt/sources.list.d/pve-no-subscription.sources \
     && apt-get update
@@ -40,15 +41,15 @@ RUN printf 'Types: deb\nURIs: https://download.proxmox.com/debian/pve\nSuites: t
 # Tailscale apt repository: official repo, sid suite (Tailscale publishes no
 # trixie-specific packages; sid's have no distro-specific dependencies and
 # install cleanly on trixie). Official keyring download; sha256 verified at
-# build time.
+# build time (curl + sha256sum, see above).
 #   https://pkgs.tailscale.com/stable/debian/sid.noarmor.gpg
 #   sha256: 3e03dacf222698c60b8e2f990b809ca1b3e104de127767864284e6c228f1fb39
 #   key fingerprint: 2596 A99E AAB3 3821 893C 0A79 458C A832 957F 5868
 #   (Tailscale Inc. package repository signing key)
-ADD --checksum=sha256:3e03dacf222698c60b8e2f990b809ca1b3e104de127767864284e6c228f1fb39 \
-    https://pkgs.tailscale.com/stable/debian/sid.noarmor.gpg \
-    /usr/share/keyrings/tailscale-archive-keyring.gpg
-RUN chmod 0644 /usr/share/keyrings/tailscale-archive-keyring.gpg
+RUN curl -fsSL https://pkgs.tailscale.com/stable/debian/sid.noarmor.gpg \
+      -o /usr/share/keyrings/tailscale-archive-keyring.gpg \
+    && echo '3e03dacf222698c60b8e2f990b809ca1b3e104de127767864284e6c228f1fb39  /usr/share/keyrings/tailscale-archive-keyring.gpg' | sha256sum -c - \
+    && chmod 0644 /usr/share/keyrings/tailscale-archive-keyring.gpg
 RUN printf 'Types: deb\nURIs: https://pkgs.tailscale.com/stable/debian\nSuites: sid\nComponents: main\nSigned-By: /usr/share/keyrings/tailscale-archive-keyring.gpg\n' \
     > /etc/apt/sources.list.d/tailscale.sources \
     && apt-get update \

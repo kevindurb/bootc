@@ -121,6 +121,7 @@ jobs:
     secrets: inherit
     with:
       image: dev-scripts
+      arches: linux/amd64,linux/arm64
 
   kinoite:
     needs: [changes, dev-scripts]

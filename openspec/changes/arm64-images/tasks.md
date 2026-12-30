@@ -11,6 +11,7 @@
 - [x] 2.3 Add a manifest job (runs only for multi-arch) that assembles `latest`, dated, and `sha` tags as multi-arch manifest lists via `podman manifest` and cosign-signs the assembled manifest digest
 - [x] 2.4 Preserve the existing direct-tag publish path unchanged for single-arch images
 - [x] 2.5 Wire `debian-trixie`, `proxmox-ve`, and `guest` in `.github/workflows/build.yml` with `arches: linux/amd64,linux/arm64` (proxmox-ve keeps its dependency on debian-trixie)
+- [ ] 2.7 [added during apply] Also publish `dev-scripts` multi-arch (`arches: linux/amd64,linux/arm64`); it is FROM-scratch scripts consumed by the arm64 `m1-macbook` build.
 - [ ] 2.6 Verify on CI: both arches build, shared tags are manifest lists (`podman manifest inspect ghcr.io/kevindurb/debian-trixie:latest`), and `cosign verify` passes against the shared tag
 
 ## 3. Image build validation
@@ -33,4 +34,4 @@
 
 - [x] 5.1 Run `openspec validate arm64-images` and fix any delta-spec format issues
 - [x] 5.2 Check in-flight changes (`guest-image`, `guest-rootless`) for conflicts with the new `boot-testing` and publishing requirements; note any rebase needs in the PR
-- [ ] 5.3 Confirm the implementation matches the specs: no amd64 behavior change, excluded images (`dev-scripts`, `iso`, `m1-macbook`) untouched
+- [ ] 5.3 Confirm the implementation matches the specs: no amd64 behavior change, excluded images (`iso`, `m1-macbook`) untouched
