@@ -33,4 +33,4 @@
 
 - [x] 5.1 Lint workflow YAML (e.g. `actionlint` if available, else parse both workflows with a YAML parser) and `bash -n` on `verify.sh`
 - [x] 5.2 `openspec validate boottest-all-images`
-- [ ] 5.3 After merge to `main`, dispatch `boottest.yml` manually and triage first-run failures (expected suspects: desktop sshd state, disk headroom, ha-assist under `virt`, steamdeck); record any per-image overrides or allowlists as follow-ups — do not silently weaken the common bar
+- [x] 5.3 After merge to `main`, dispatch `boottest.yml` manually and triage first-run failures (expected suspects: desktop sshd state, disk headroom, ha-assist under `virt`, steamdeck); record any per-image overrides or allowlists as follow-ups — do not silently weaken the common bar
