@@ -191,8 +191,13 @@ jobs:
           done
           "${ssh_cmd[@]}" 'systemctl is-system-running | grep -qE "running|degraded"'
           raw_failed=$("${ssh_cmd[@]}" 'systemctl --failed --no-legend --plain' || true)
-          if [ -f "tests/boottest/${IMAGE}/ignore-units" ]; then
-            failed=$(printf '%s\n' "$raw_failed" | awk 'NF {print $1}' | grep -vxEf <(awk '{print $1}' "tests/boottest/${IMAGE}/ignore-units" | grep -vE '^(#|$)') || true)
+          ig="tests/boottest/${IMAGE}/ignore-units"
+          if [ -f "tests/boottest/${IMAGE}/ignore-units.${ARCH}" ]; then
+            ig="tests/boottest/${IMAGE}/ignore-units.${ARCH}"
+          fi
+          if [ -f "$ig" ]; then
+            failed=$(printf '%s\n' "$raw_failed" | awk 'NF {print $1}' | grep -vxEf <(awk '{print $1}' "$ig" | grep -vE '^(#|$)') || true)
+            echo "apply ignore-units: $ig"
           else
             failed=$(printf '%s\n' "$raw_failed" | awk 'NF {print $1}')
           fi

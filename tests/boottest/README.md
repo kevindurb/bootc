@@ -6,9 +6,10 @@ Per-image fixtures for the boot test (`.github/workflows/boottest.yml`, driven b
 ```
 tests/boottest/<image>/
   overlay/         # optional; contents are COPYed over the pulled image before booting
-  overlay.<arch>/  # optional; like overlay/ but only for that arch (e.g. overlay.arm64/); preferred over overlay/ when both exist and the leg runs that arch
-  verify.sh        # optional; run over SSH after the common boot bar passes
-  ignore-units     # optional; units allowed to be in failed state (see below)
+  overlay.<arch>/      # optional; like overlay/ but only for that arch (e.g. overlay.arm64/); preferred over overlay/ when both exist and the leg runs that arch
+  ignore-units         # optional; failed units to allowlist, one per line (see below)
+  ignore-units.<arch>  # optional; arch-specific allowlist, wins over ignore-units when both exist
+  verify.sh            # optional; run over SSH after the common boot bar passes
 ```
 
 ## The common bar (every image, no fixture needed)
@@ -30,7 +31,11 @@ without a GPU, per-user managers with no session in a headless VM. One
 entry per line, matched as an extended regex against the bare unit name
 (whole-line match), `#` comments and blank lines allowed. Each entry needs a
 comment saying why. Do not use it for units that fail for reasons unrelated
-to the test environment; fix those instead.
+to the test environment; fix those instead. If the failures are specific to
+one architecture (e.g. emulated arm64 legs under TCG time out on
+`systemd-hwdb-update`), use `ignore-units.<arch>` (e.g. `ignore-units.arm64`)
+instead — when present, it takes precedence over `ignore-units`, so other
+arches keep the stricter set.
 
 The harness enables sshd/ssh in the test image but never installs packages. If
 an image ships no sshd unit, the leg fails loudly — fix it with an `overlay/`

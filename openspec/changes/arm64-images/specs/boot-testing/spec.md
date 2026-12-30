@@ -1,5 +1,28 @@
 ## MODIFIED Requirements
 
+### Requirement: Common boot bar for every image
+Every matrix leg SHALL verify, over SSH on 127.0.0.1:8122, that (a) the system reaches a state where SSH answers, (b) `systemctl is-system-running` reports `running` or `degraded`, and (c) `systemctl --failed` lists no units, except those named in an optional per-image `tests/boottest/<image>/ignore-units` file (one unit per line, for units that cannot succeed on CI hardware, each with a justifying comment). If an arch-specific `tests/boottest/<image>/ignore-units.<arch>` exists (e.g. `ignore-units.arm64`), it SHALL take precedence over the arch-agnostic file, so arm64 legs running under emulation can allowlist TCG-timeout units without weakening checks for other architectures. A leg SHALL NOT pass with any other failed unit.
+
+#### Scenario: Healthy image passes
+- **WHEN** an image boots and reaches multi-user or graphical target with all units started
+- **THEN** its leg passes the common boot bar
+
+#### Scenario: Failed unit fails the leg
+- **WHEN** any systemd unit not listed in the image's applicable ignore-units file is in failed state after boot
+- **THEN** the leg fails
+
+#### Scenario: VM-incompatible unit is allowlisted
+- **WHEN** the only failed units are listed in the image's applicable ignore-units file with a justifying comment
+- **THEN** the leg passes the common boot bar
+
+#### Scenario: Arch-specific ignore-units takes precedence
+- **WHEN** both `ignore-units` and `ignore-units.arm64` exist for an image and the arm64 leg runs
+- **THEN** only `ignore-units.arm64` is applied for that leg
+
+#### Scenario: Serial console is not used as the gate
+- **WHEN** the image lacks a serial getty
+- **THEN** the leg can still pass, because readiness is determined via SSH, and the serial log is retained only as a debugging artifact
+
 ### Requirement: Every published bootable image is boot-tested on a schedule
 The repository SHALL run an automated boot test for every image it publishes that is capable of booting under QEMU, on a weekly schedule aligned with the weekly image build, and on manual dispatch. The matrix SHALL cover all x86_64 images (`debian-trixie`, `proxmox-ve`, `guest`, `kinoite`, `macbook`, `family-macbook`, `htpc`, `tablet`, `workstation`, `steamdeck`) and the arm64 images (`ha-assist`, `guest`, `proxmox-ve`). `dev-scripts` (not bootable), `iso` (installer builder), and `m1-macbook` (Asahi boot chain, cannot run under QEMU) SHALL be excluded.
 

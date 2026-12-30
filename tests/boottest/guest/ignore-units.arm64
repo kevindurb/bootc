@@ -1,0 +1,4 @@
+# arm64 boot legs run under QEMU TCG (ubuntu-24.04-arm runners have no /dev/kvm).
+# These units exceed their start timeout under emulation, same as on ha-assist.
+atomic-update-ca-trust.service  # CA bundle regen exceeds the unit timeout on emulated CPU
+systemd-hwdb-update.service     # hwdb rebuild exceeds the unit timeout on emulated CPU

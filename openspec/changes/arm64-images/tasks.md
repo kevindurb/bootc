@@ -11,14 +11,14 @@
 - [x] 2.3 Add a manifest job (runs only for multi-arch) that assembles `latest`, dated, and `sha` tags as multi-arch manifest lists via `podman manifest` and cosign-signs the assembled manifest digest
 - [x] 2.4 Preserve the existing direct-tag publish path unchanged for single-arch images
 - [x] 2.5 Wire `debian-trixie`, `proxmox-ve`, and `guest` in `.github/workflows/build.yml` with `arches: linux/amd64,linux/arm64` (proxmox-ve keeps its dependency on debian-trixie)
-- [ ] 2.7 [added during apply] Also publish `dev-scripts` multi-arch (`arches: linux/amd64,linux/arm64`); it is FROM-scratch scripts consumed by the arm64 `m1-macbook` build.
-- [ ] 2.6 Verify on CI: both arches build, shared tags are manifest lists (`podman manifest inspect ghcr.io/kevindurb/debian-trixie:latest`), and `cosign verify` passes against the shared tag
+- [x] 2.7 [added during apply] Also publish `dev-scripts` multi-arch (`arches: linux/amd64,linux/arm64`); it is FROM-scratch scripts consumed by the arm64 `m1-macbook` build.
+- [x] 2.6 Verify on CI: both arches build, shared tags are manifest lists (`podman manifest inspect ghcr.io/kevindurb/debian-trixie:latest`), and `cosign verify` passes against the shared tag
 
 ## 3. Image build validation
 
-- [ ] 3.1 Confirm the arm64 `proxmox-ve` build installs the arm64 `proxmox-kernel-7.0.14-*-pve` from the arm64 `pve-no-subscription` index (check build log; no repo or pinning changes expected)
-- [ ] 3.2 Confirm the arm64 `guest` build completes (no arch-specific packages expected)
-- [ ] 3.3 Confirm amd64 builds/tags for all three images are byte-for-byte behavior-identical to before (same tags, same signing)
+- [x] 3.1 Confirm the arm64 `proxmox-ve` build installs the arm64 `proxmox-kernel-7.0.14-*-pve` from the arm64 `pve-no-subscription` index (check build log; no repo or pinning changes expected)
+- [x] 3.2 Confirm the arm64 `guest` build completes (no arch-specific packages expected)
+- [x] 3.3 Confirm amd64 builds/tags for all three images are byte-for-byte behavior-identical to before (same tags, same signing)
 - [x] 3.4 Update image READMEs (`containers/proxmox-ve/README.md`, `containers/guest/README.md`, `README.md` image table/provenance) to note linux/arm64 availability
 
 ## 4. Boot-test harness changes
