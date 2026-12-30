@@ -122,6 +122,17 @@ jobs:
       - name: Free container storage before booting
         run: sudo podman rmi "localhost/boottest-${IMAGE}" || true
 
+      - name: Enable KVM
+        if: inputs.arch != 'arm64'
+        run: |
+          if [ -e /dev/kvm ]; then
+            echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+            sudo udevadm control --reload-rules
+            sudo udevadm trigger --name-match=kvm
+          else
+            echo "::warning::/dev/kvm not present on this runner; boot will fall back to TCG"
+          fi
+
       - name: Boot and wait for SSH
         run: |
           set -euxo pipefail
