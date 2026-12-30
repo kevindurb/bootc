@@ -1,66 +1,37 @@
-# The Quadro P620 is Pascal (GP107), which is only supported by the closed NVIDIA
-# driver. 580 is the last branch that supports Pascal, so use Universal Blue's
-# nvidia-lts akmod cache: it ships the closed 580 driver, a kmod prebuilt for
-# the exact kernel below, and modules signed with ublue's key (needed if Secure
-# Boot is ever enabled).
-FROM ghcr.io/ublue-os/akmods-nvidia-lts:main-44 AS nvidia
-
+# The Quadro P620 is Pascal (GP107), which is only supported by the NVIDIA
+# 580 driver branch. RPM Fusion and negativo17's default repos only carry the
+# current driver, so the 580 LTS userspace and akmod source come from
+# negativo17's fedora-nvidia-580 repo; the kernel module is built against
+# this image's kernel at image build time (see build-nvidia.sh).
 FROM ghcr.io/kevindurb/kinoite:latest
 
-# The prebuilt kmod is only loadable by the kernel it was built against, so
-# install the kernel shipped in the akmods image. This mirrors the kernel
-# handling in ublue-os/main's own build. Bind mounts (instead of COPY) keep the
-# ~800 MB of RPMs out of the final image.
-RUN --mount=type=bind,from=nvidia,src=/kernel-rpms,dst=/tmp/kernel-rpms \
-  set -eux; \
-  dnf5 versionlock clear || true; \
-  rpmfile="$(find /tmp/kernel-rpms -name 'kernel-core-*.rpm' -print -quit)"; \
-  rpmfile="${rpmfile##*/}"; \
-  KERNEL_VERSION="${rpmfile#kernel-core-}"; \
-  KERNEL_VERSION="${KERNEL_VERSION%.rpm}"; \
-  install_d=/usr/lib/kernel/install.d; \
-  mv "${install_d}/05-rpmostree.install" "${install_d}/05-rpmostree.install.bak"; \
-  mv "${install_d}/50-dracut.install" "${install_d}/50-dracut.install.bak"; \
-  printf '%s\n' '#!/bin/sh' 'exit 0' > "${install_d}/05-rpmostree.install"; \
-  printf '%s\n' '#!/bin/sh' 'exit 0' > "${install_d}/50-dracut.install"; \
-  chmod +x "${install_d}/05-rpmostree.install" "${install_d}/50-dracut.install"; \
-  rpm --erase --nodeps kernel kernel-core kernel-modules kernel-modules-core kernel-modules-extra; \
-  dnf5 install --assumeyes \
-    "/tmp/kernel-rpms/kernel-${KERNEL_VERSION}.rpm" \
-    "/tmp/kernel-rpms/kernel-core-${KERNEL_VERSION}.rpm" \
-    "/tmp/kernel-rpms/kernel-modules-${KERNEL_VERSION}.rpm" \
-    "/tmp/kernel-rpms/kernel-modules-core-${KERNEL_VERSION}.rpm" \
-    "/tmp/kernel-rpms/kernel-modules-extra-${KERNEL_VERSION}.rpm"; \
-  mv -f "${install_d}/05-rpmostree.install.bak" "${install_d}/05-rpmostree.install"; \
-  mv -f "${install_d}/50-dracut.install.bak" "${install_d}/50-dracut.install"; \
-  dnf5 versionlock add kernel kernel-core kernel-modules kernel-modules-core kernel-modules-extra
+# Keep x86_64 mesa in sync with the fedora-multimedia repo: the base image lags
+# one bump behind the i686 multilib packages that the nvidia install pulls,
+# and mismatched multilib versions conflict on shared files
+# (e.g. mesa-vulkan-drivers DRI configs).
+RUN dnf5 upgrade --assumeyes \
+  mesa-dri-drivers mesa-filesystem mesa-libEGL mesa-libGL \
+  mesa-libgbm mesa-vulkan-drivers && \
+  dnf5 clean all
 
-# Installs the driver, the matching kmod, the 32-bit graphics libraries,
-# libva-nvidia-driver (VA-API for mpv/Bigscreen web apps) and the SELinux
-# policy. IMAGE_NAME is set to htpc (not kinoite) to skip supergfxctl, which is
-# only useful on hybrid-graphics laptops.
-# The NVIDIA RPMs pull libzstd 1.6.0 from F44 updates; keep the CLI in sync
-# or dracut aborts with "incorrect library version" when compressing.
-# (dnf5 'install' won't bump an already-installed package, so upgrade.)
-# Likewise keep x86_64 mesa in sync with the fedora-multimedia repo: the
-# base image lags one bump behind the i686 multilib packages that
-# nvidia-install.sh pulls, and mismatched multilib versions conflict on
-# shared files (e.g. mesa-vulkan-drivers DRI configs).
-RUN --mount=type=bind,from=nvidia,src=/rpms,dst=/tmp/akmods-rpms \
-  dnf5 upgrade --assumeyes \
-    mesa-dri-drivers mesa-filesystem mesa-libEGL mesa-libGL \
-    mesa-libgbm mesa-vulkan-drivers && \
-  IMAGE_NAME=htpc AKMODNV_PATH=/tmp/akmods-rpms \
-  /tmp/akmods-rpms/ublue-os/nvidia-install.sh && \
-  dnf5 upgrade --assumeyes zstd && \
-  KERNEL_VERSION="$(rpm -q --queryformat '%{VERSION}-%{RELEASE}.%{ARCH}' kernel-core)" && \
-  DRACUT_NO_XATTR=1 dracut --no-hostonly --kver "${KERNEL_VERSION}" --reproducible --add ostree \
-    -f "/usr/lib/modules/${KERNEL_VERSION}/initramfs.img" && \
-  chmod 0600 "/usr/lib/modules/${KERNEL_VERSION}/initramfs.img" && \
-  find /usr/lib/modules -mindepth 1 -maxdepth 1 -type d ! -name "${KERNEL_VERSION}" -exec rm -rf {} +
+COPY build-nvidia.sh /tmp/build-nvidia.sh
+RUN bash /tmp/build-nvidia.sh && rm /tmp/build-nvidia.sh
 
-# nvidia-install.sh disables rpmfusion and the cisco repo to keep them from
-# shadowing negativo17's driver. Restore the kinoite base image's repo state.
+# dracut: force the nvidia module (with i915/amdgpu first so browsers keep
+# hardware acceleration) and regenerate the initramfs for the installed kernel.
+RUN KERNEL_VERSION="$(rpm -q --queryformat '%{VERSION}-%{RELEASE}.%{ARCH}' kernel-core)" \
+ && printf '%s\n' 'force_drivers+=" i915 amdgpu nvidia "' > /usr/lib/dracut/dracut.conf.d/99-nvidia.conf \
+ && for f in /usr/lib/dracut/dracut.conf.d/*nvidia*.conf; do \
+      [ "$f" = "/usr/lib/dracut/dracut.conf.d/99-nvidia.conf" ] && continue; \
+      [ -f "$f" ] && sed -i 's/omit_drivers/force_drivers/g' "$f"; \
+    done \
+ && DRACUT_NO_XATTR=1 dracut --no-hostonly --kver "${KERNEL_VERSION}" --reproducible --add ostree \
+    -f "/usr/lib/modules/${KERNEL_VERSION}/initramfs.img" \
+ && chmod 0600 "/usr/lib/modules/${KERNEL_VERSION}/initramfs.img" \
+ && find /usr/lib/modules -mindepth 1 -maxdepth 1 -type d ! -name "${KERNEL_VERSION}" -exec rm -rf {} +
+
+# rpmfusion packages were disabled while the nvidia-580 repo was active;
+# restore them (fedora-multimedia is enabled at priority 90 in the base).
 RUN dnf5 config-manager setopt \
   rpmfusion-free.enabled=1 \
   rpmfusion-free-updates.enabled=1 \
@@ -68,7 +39,8 @@ RUN dnf5 config-manager setopt \
   rpmfusion-nonfree.enabled=1 \
   rpmfusion-nonfree-updates.enabled=1 \
   rpmfusion-nonfree-updates-testing.enabled=0 \
-  fedora-cisco-openh264.enabled=1
+  fedora-cisco-openh264.enabled=1 \
+  fedora-nvidia-580.enabled=0
 
 # Plasma Bigscreen: a TV/couch shell with a launcher for installed apps and
 # web apps. It is a separate Wayland session, so the full Plasma desktop stays
@@ -84,10 +56,11 @@ RUN dnf5 install --assumeyes plasma-bigscreen \
 # /opt is a symlink to /var/opt here, which the Chrome RPM cannot unpack into,
 # so extract its tree into /usr/lib/chrome (image-updated) and run it from
 # there.  The extracted chrome-sandbox keeps its setuid bit.
+SHELL ["/bin/bash", "-o", "pipefail", "-c"]
 RUN dnf5 install --assumeyes liberation-fonts-all cpio \
   && curl -fsSL -o /tmp/google-chrome.rpm https://dl.google.com/linux/direct/google-chrome-stable_current_x86_64.rpm \
   && mkdir -p /tmp/chrome /usr/lib/chrome \
-  && (cd /tmp/chrome && rpm2cpio /tmp/google-chrome.rpm | cpio -idm --quiet) \
+  && rpm2cpio /tmp/google-chrome.rpm | cpio -idm --quiet -D /tmp/chrome \
   && cp -a /tmp/chrome/opt/google/chrome/. /usr/lib/chrome/ \
   && chown -R root:root /usr/lib/chrome \
   && chmod 4755 /usr/lib/chrome/chrome-sandbox \
@@ -101,10 +74,11 @@ COPY webapps/applications/ /usr/share/applications/
 COPY webapps/icons/ /usr/share/icons/hicolor/512x512/apps/
 
 RUN systemctl enable htpc-user-setup.service htpc-flatpaks.service \
+  && systemctl enable nvidia-persistenced.service \
   && mkdir -p /boot \
   && find /boot -mindepth 1 -delete \
   && dnf5 clean all \
-  && rm -rf /var/cache/libdnf5 /var/lib/dnf /var/cache/ldconfig \
+  && rm -rf /var/cache/libdnf5 /var/lib/dnf /var/cache/ldconfig /var/cache/akmods /run/akmods \
   && rm -f /var/log/dnf5.log* \
   && rm -rf /tmp/*
 

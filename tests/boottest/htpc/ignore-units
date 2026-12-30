@@ -1,7 +1,5 @@
 # Units that legitimately fail in the QEMU CI environment.
 nvidia-persistenced.service     # no NVIDIA GPU present in CI
-nvidia-cdi-refresh.service      # needs /dev/nvidia*; no GPU in CI
-nvidia-cdi-refresh.path         # watches paths that only exist with a driver loaded
 tuned.service                   # tunables target real hardware; cannot apply on a QEMU VM and never finishes starting
 fedora-atomic-desktop-mandb-update.service  # first-boot mandb rebuild; exceeds unit timeout on emulated CPU
 htpc-flatpaks.service           # installs Flatpaks from Flathub on first boot; not meaningful in CI

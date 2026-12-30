@@ -1,0 +1,9 @@
+[Unit]
+Description=Weekly user flatpak update
+
+[Timer]
+OnCalendar=weekly
+Persistent=true
+
+[Install]
+WantedBy=timers.target

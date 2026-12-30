@@ -41,6 +41,14 @@ task qemu:qemu-x86_64
 | `wg-hub` | uCore | WireGuard VPN gateway |
 | `apx` | Golang | Vanilla OS package manager |
 
+All Kinoite-based images (`kinoite`, `workstation`, `tablet`, `macbook`,
+`family-macbook`, `htpc`) are built directly on Fedora's
+`quay.io/fedora/fedora-kinoite` base — no third-party image bases. Out-of-tree
+kernel modules (Broadcom `wl`, NVIDIA 580) are compiled at image build time
+against the image's kernel. Existing deployments rebase in place on the next
+image pull since the image references are unchanged; `sudo bootc rollback`
+reverts to the previous deployment if anything goes wrong.
+
 `guest`, `debian-trixie`, and `proxmox-ve` are published as multi-arch
 (`linux/amd64` + `linux/arm64`) manifest lists — pulls resolve the right
 arch automatically. All other images are `linux/amd64` only.

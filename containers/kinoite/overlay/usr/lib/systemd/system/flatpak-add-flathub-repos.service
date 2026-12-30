@@ -1,0 +1,15 @@
+[Unit]
+Description=Add Flathub flatpak remote (replaces Fedora's flatpak-add-fedora-repos)
+ConditionPathExists=!/var/lib/flatpak/.fedora-flathub-replaced
+Before=flatpak-system-helper.service
+
+[Service]
+Type=oneshot
+RemainAfterExit=yes
+ExecStart=/usr/bin/flatpak remote-add --system --if-not-exists flathub /etc/flatpak/remotes.d/flathub.flatpakrepo
+ExecStart=/usr/bin/flatpak remote-add --system --if-not-exists --disable --title "Fedora Flatpaks" fedora oci+https://registry.fedoraproject.org
+ExecStart=/usr/bin/flatpak remote-add --system --if-not-exists --disable --title "Fedora Flatpaks (testing)" fedora-testing oci+https://registry.fedoraproject.org#testing
+ExecStartPost=/usr/bin/touch /var/lib/flatpak/.fedora-flathub-replaced
+
+[Install]
+WantedBy=multi-user.target

@@ -108,6 +108,15 @@ Asahi can't use the Fedora kinoite base at all.
   the unit is enabled and the config parses in the boot test.
 - [Risk] fedora-kinoite branding on publicly distributed images. Accepted; recorded
   here deliberately.
+- [Risk] negativo17's `fedora-multimedia` (priority 90, required for the mesa
+  override) also ships the current nvidia driver (620.x); without intervention
+  it wins over `fedora-nvidia-580` (default priority) and the image silently
+  gets the wrong driver. Mitigation: `fedora-nvidia-580` pinned to
+  priority 80, verified by checking installed `akmod-nvidia`/`nvidia-driver`
+  EVR in the built image.
+- [Note] `akmod-nvidia`/`akmod-wl` %post scripts refuse to build as root
+  (they expect rpmfusion's `%post` sandbox); the build installs them with
+  `tsflags=noscripts` and runs `akmodsbuild` as an unprivileged user instead.
 - [Trade-off] Image builds grow by the kmod compile (~2–6 min each for macbook/htpc).
 - [Trade-off] No more `ujust` / ublue system helpers; none are used by this repo's
   images (verified by grep).

@@ -1,15 +1,51 @@
-FROM ghcr.io/ublue-os/kinoite-main:44
+FROM quay.io/fedora/fedora-kinoite:44
+
+SHELL ["/bin/bash", "-o", "pipefail", "-c"]
 
 COPY --from=ghcr.io/kevindurb/dev-scripts:latest / /tmp
 
 RUN /tmp/install-dev-base.sh
 RUN /tmp/uninstall-firefox.sh
 
-RUN dnf install --assumeyes \
-  waydroid \
-  plasma-discover-rpm-ostree \
-  && dnf clean all
+# negativo17 multimedia: mesa and related stacks built against newer libva,
+# kept ahead of Fedora's. i686 multilib stays in sync for the 32-bit
+# stays in sync for the 32-bit steam/nvidia libraries. The Intel media stack
+# is x86_64-only, so it is skipped elsewhere. libheif stays with Fedora:
+# negativo17's build requires a newer vvenc than the ffmpeg in this image.
+RUN dnf5 config-manager addrepo --from-repofile=https://negativo17.org/repos/fedora-multimedia.repo \
+ && dnf5 config-manager setopt fedora-multimedia.priority=90 \
+ && pkgs=(mesa-dri-drivers mesa-filesystem mesa-libEGL mesa-libGL mesa-libgbm mesa-va-drivers mesa-vulkan-drivers libva) \
+ && if [ "$(uname -m)" = "x86_64" ]; then \
+      pkgs+=(intel-gmmlib intel-mediasdk intel-vpl-gpu-rt libva-intel-media-driver); \
+    fi \
+ && dnf5 distro-sync --skip-unavailable --assumeyes --repo=fedora-multimedia "${pkgs[@]}" \
+ && dnf5 versionlock add "${pkgs[@]}" \
+ && dnf5 clean all
 
 COPY overlay/ /
+
+# Replace Fedora's flatpak remote with Flathub (fedora-flathub-remote carries
+# the Fedora Flatpaks; the stock flatpak-add-fedora-repos.service adds them at
+# first boot, so mask it and install ours instead).
+RUN dnf5 remove --assumeyes fedora-flathub-remote || true \
+ && systemctl mask flatpak-add-fedora-repos.service \
+ && systemctl enable flatpak-add-flathub-repos.service \
+ && systemctl enable flatpak-system-update.timer \
+ && systemctl --global enable flatpak-user-update.timer \
+ && systemctl enable rpm-ostreed-automatic.timer \
+ && dnf5 clean all
+
+# Keep KWin/SDDM consistent (avoid partial Qt6 upgrades), keep the Fedora
+# archive available, and work around Fedora 44's broken CJK fontconfig path
+# (fontconfig 2.17 doesn't index the noto-cjk family name the flatpaks use).
+RUN dnf5 versionlock add 'qt6-*' \
+ && dnf5 install --assumeyes fedora-repos-archive google-noto-sans-cjk-fonts \
+ && ln -sfn /usr/share/fonts/google-noto-sans-cjk-fonts /usr/share/fonts/noto-cjk \
+ && dnf5 clean all
+
+RUN dnf5 install --assumeyes \
+  waydroid \
+  plasma-discover-rpm-ostree \
+  && dnf5 clean all
 
 RUN bootc container lint

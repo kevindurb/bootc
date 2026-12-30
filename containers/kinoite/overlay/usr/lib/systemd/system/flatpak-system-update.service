@@ -1,0 +1,8 @@
+[Unit]
+Description=Update system flatpaks
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=oneshot
+ExecStart=/usr/bin/flatpak update --system --assumeyes --noninteractive
