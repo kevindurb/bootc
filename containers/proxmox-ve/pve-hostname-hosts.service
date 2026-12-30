@@ -1,0 +1,13 @@
+[Unit]
+Description=Map node hostname to its primary IPv4 in /etc/hosts (pmxcfs requirement)
+After=network-online.target networking.service
+Wants=network-online.target
+Before=pve-cluster.service
+
+[Service]
+Type=oneshot
+RemainAfterExit=yes
+ExecStart=/usr/libexec/pve-hostname-hosts
+
+[Install]
+WantedBy=multi-user.target

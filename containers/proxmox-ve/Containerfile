@@ -122,6 +122,8 @@ RUN mkdir -p /etc/network/interfaces.d \
 # must come from the build context.
 COPY etc/hostname /etc/hostname
 COPY etc/hosts /etc/hosts
+COPY pve-hostname-hosts.sh /usr/libexec/pve-hostname-hosts
+COPY pve-hostname-hosts.service /usr/lib/systemd/system/pve-hostname-hosts.service
 
 # policy-rc.d keeps postinsts from starting services. ostree is NOT from
 # apt: the base ships it built from source (trixie's 2025.2 is too old for
@@ -141,7 +143,9 @@ RUN DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends \
 RUN printf 'datasource_list: [NoCloud, None]\nno_ssh_fingerprints: true\nmanage_etc_hosts: localhost\ncloud_init_modules:\n  - seed_random\n  - bootcmd\n  - write-files\n  - disk_setup\n  - mounts\n  - set_hostname\n  - update_hostname\n  - update_etc_hosts\n  - ca-certs\n  - rsyslog\n  - users-groups\n  - ssh\n' \
         > /etc/cloud/cloud.cfg.d/99-nocloud.cfg
 
-RUN systemctl enable pveproxy.service pvedaemon.service pve-cluster.service tailscaled.service cloud-init.target \
+RUN chmod 0755 /usr/libexec/pve-hostname-hosts \
+ && systemctl enable pve-hostname-hosts.service \
+ && systemctl enable pveproxy.service pvedaemon.service pve-cluster.service tailscaled.service cloud-init.target \
         systemd-timesyncd.service
 
 RUN rm -rf /boot/* \

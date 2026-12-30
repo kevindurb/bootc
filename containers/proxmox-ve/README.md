@@ -168,9 +168,12 @@ Key properties:
   defined exactly once, by the seed.
 - **`manage_etc_hosts: localhost` is deliberate** — cloud-init manages only
   the loopback lines of `/etc/hosts` (it still auto-adds `127.0.1.1
-  <hostname>`); the seed owns the node's hostname → IP line. PVE requires
-  the node hostname to resolve at every boot, so the seed **must** carry
-  that entry.
+  <hostname>`). PVE requires the node hostname to resolve to a non-loopback
+  address at every boot. The image ships `pve-hostname-hosts.service`
+  (runs before `pve-cluster.service`) which maps the hostname to the
+  primary global IPv4 in `/etc/hosts` on every boot (marked
+  `# pve-hostname-hosts`, rewritten each boot). Seeds that pin a static
+  address may still add their own entry instead; both patterns coexist.
 - **Seed beats image default** — a seed's hostname/users/keys/network
   override the image's `pve` default.
 - **Growpart/resizefs are disabled** — the root is composefs, which can
