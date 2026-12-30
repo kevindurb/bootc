@@ -131,8 +131,9 @@ RUN DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends \
     && rm -f /etc/apt/sources.list.d/pve-enterprise.sources
 
 # cloud-init after PVE so PVE's dependency resolution stays stable.
+# sudo: neither this image nor its base ship one; Lima/SSH users need it.
 RUN DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends \
-        cloud-init
+        cloud-init sudo
 # NoCloud only, and no top-level `network:` key (parsed as a network config,
 # shadowing a seed's network-config). no_ssh_fingerprints: the `debian`
 # user does not exist here. growpart/resizefs are dropped: unusable on a
