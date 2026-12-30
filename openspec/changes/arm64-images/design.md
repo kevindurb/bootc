@@ -18,7 +18,8 @@ Facts verified on 2026-12-30:
   which also proves the `ubuntu-24.04-arm` + `qemu-system-aarch64` + AAVMF
   boot-test path in CI.
 - Neither `qemu-system-aarch64` nor the PVE arm64 kernel's hardware support
-  has been verified against `-machine virt`; this is the main unknown.
+  had been verified against `-machine virt` at the time of writing; resolved
+  in implementation (boots fine under TCG — see Open Questions).
 
 Current state: every image in this repo publishes amd64 only. Each image job
 in `reusable-build.yml` pushes its tags to the shared tag directly, which
@@ -103,9 +104,10 @@ converted images.
 
 ## Risks / Trade-offs
 
-- **PVE arm64 kernel may not boot under `qemu-virt`** (built for Grace/Vera
-  armv9) → leg may be red initially; iterate on `-cpu max`/TCG; worst case,
-  drop the leg with a documented reason rather than weaken the gate.
+- **PVE arm64 kernel under `qemu-virt`** — verified bootable under TCG on
+  `ubuntu-24.04-arm` (2026-12-30, `boottest` run 52777754352: leg green,
+  including the `verify.sh` PVE checks). The concern remains for KVM hosts
+  with armv8-only silicon, but the CI gate passes as written.
 - **Manifest mis-assembly breaks all consumers** → manifest job fails closed:
   it runs only after both per-arch pushes succeed, and it re-signs the
   assembled manifest list; a failed manifest step leaves the previous
@@ -136,10 +138,13 @@ converted images.
 
 ## Open Questions
 
-- Does `qemu-system-aarch64 -machine virt` (KVM on `ubuntu-24.04-arm`, or
-  TCG `-cpu max`) boot the PVE 7.0.14-36-pve arm64 kernel? (Resolved by the
-  first CI run of the new leg.)
-- Actual NIC name for aarch64 virt slirp — assumed `enp0s1`, to be confirmed
-  on first boot; the overlay is written once confirmed.
+- ~~Does the PVE arm64 kernel boot under `qemu-virt`?~~ Yes — first CI run
+  (2026-12-30) passed under TCG on `ubuntu-24.04-arm` with `-cpu max`; KVM
+  was unavailable (`/dev/kvm` absent) and is not required.
+- ~~NIC name for aarch64 virt slirp~~ `enp0s1`, confirmed by the first CI run;
+  the arm64 overlay and `verify.sh` both rely on it (verify.sh discovers the
+  NIC generically, the overlay hard-codes `enp0s1`).
+- The arm64 legs depend on TCG patience (guest reaches SSH in ~7–10 minutes);
+  if runner hardware ever gains KVM for arm64, legs get faster with no changes.
 - Whether the arm64 `guest` leg should gate merges immediately or soak for a
   week before becoming a required check (maintainer's call at PR time).

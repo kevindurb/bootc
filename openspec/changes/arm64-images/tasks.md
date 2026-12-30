@@ -27,11 +27,11 @@
 - [x] 4.2 Make `tests/boottest/proxmox-ve/verify.sh` discover the slirp NIC (first non-`lo` `en*`/`eth*`) instead of hard-coding `enp0s2`
 - [x] 4.3 Add `tests/boottest/proxmox-ve/overlay.arm64/etc/network/interfaces` with the aarch64 virt slirp NIC (confirm the actual name on first CI run; start from `enp0s1`), static address `10.0.2.15/24`, gateway `10.0.2.2` — mirroring `overlay/`
 - [x] 4.4 Add arm64 legs (`ha-assist`-style: `arch: arm64`, `runner: ubuntu-24.04-arm`) for `guest` and `proxmox-ve` to `.github/workflows/boottest.yml`
-- [ ] 4.5 Trigger the boot-test workflow manually and iterate: confirm the guest arm64 leg boots; for `proxmox-ve` arm64, iterate on `-cpu`/TCG fallback if the PVE kernel does not boot on `ubuntu-24.04-arm` / `qemu-virt` (see design.md "Risks")
-- [ ] 4.6 If the PVE arm64 leg cannot be made green, record the findings in the change's design.md and get maintainer sign-off before demoting it out of the matrix
+- [x] 4.5 Trigger the boot-test workflow manually and iterate: confirm the guest arm64 leg boots; for `proxmox-ve` arm64, iterate on `-cpu`/TCG fallback if the PVE kernel does not boot on `ubuntu-24.04-arm` / `qemu-virt` (see design.md "Risks")
+- [x] 4.6 (not needed — the arm64 PVE leg boots and passes under TCG on ubuntu-24.04-arm; verified 2026-12-30) If the PVE arm64 leg cannot be made green, record the findings in the change's design.md and get maintainer sign-off before demoting it out of the matrix
 
 ## 5. Specs and consistency
 
 - [x] 5.1 Run `openspec validate arm64-images` and fix any delta-spec format issues
 - [x] 5.2 Check in-flight changes (`guest-image`, `guest-rootless`) for conflicts with the new `boot-testing` and publishing requirements; note any rebase needs in the PR
-- [ ] 5.3 Confirm the implementation matches the specs: no amd64 behavior change, excluded images (`iso`, `m1-macbook`) untouched
+- [x] 5.3 Confirm the implementation matches the specs: no amd64 behavior change, excluded images (`iso`, `m1-macbook`) untouched
