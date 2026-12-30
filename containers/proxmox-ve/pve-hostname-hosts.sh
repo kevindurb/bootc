@@ -13,5 +13,5 @@ if awk -v h="$host" '$1 !~ /^(127\.|::1$)/ && $0 ~ "(^|[[:space:]])" h "([[:spac
 	exit 0
 fi
 # Drop any stale managed line, then add the current mapping.
-sed -i '\# # pve-hostname-hosts$#d' /etc/hosts
+sed -i '/# pve-hostname-hosts$/d' /etc/hosts
 printf '%s %s # pve-hostname-hosts\n' "$ip" "$host" >> /etc/hosts
