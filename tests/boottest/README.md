@@ -46,8 +46,10 @@ that installs/enables one, or fix the image.
 Copied onto the pulled image (`COPY . /`) before `bootc install`. Use it when an
 image cannot boot under slirp as-is. Example: `proxmox-ve/overlay/` replaces
 `/etc/network/interfaces` with a static `enp0s2` (10.0.2.15) config and `/etc/hosts`
-to match, because the image ships a static `vmbr0` bridge config aimed at real
-deployments.
+to match, because the image ships no network configuration at all (networking
+is seed-provided at first boot; the seedless boot test supplies the NIC config
+via this overlay, plus a `90-boottest-no-network.cfg` cloud-init drop-in that
+disables cloud-init networking so the static config is the only one applied).
 
 When the arch-specific overlay `overlay.<arch>/` (e.g. `overlay.arm64/`)
 exists, the leg for that arch uses it instead of `overlay/` — use it when the

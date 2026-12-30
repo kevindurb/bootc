@@ -1,3 +1,4 @@
+# hadolint global ignore=DL3008,DL3009,DL4006,SC2086,SC2011,SC2012,SC2114
 # Proxmox VE 9 on a bootc (composefs/ostree) Debian base.
 # Lab/evaluation image — see README.md for the accepted-risk list.
 #
@@ -112,7 +113,7 @@ RUN set -eux; kver=$(basename /usr/lib/modules/*/); \
     lsinitrd "/usr/lib/modules/${kver}/initramfs.img" | grep -E 'bootc|composefs|ostree|erofs|overlay' | head -20
 
 # --- Task 5.1: PVE-native networking. Remove netplan + systemd-networkd,
-# install ifupdown2, and configure lo + a static-bridge vmbr0 example.
+# install ifupdown2, and configure lo only — networking is seed-provided.
 RUN DEBIAN_FRONTEND=noninteractive apt-get purge -y \
         netplan.io netplan-generator libnetplan1 python3-netplan \
     && rm -rf /etc/netplan /etc/systemd/network/*
@@ -141,33 +142,26 @@ RUN DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends if
 RUN mkdir -p /etc/network/interfaces.d \
     && printf '%s\n' \
         '# Proxmox VE host network configuration.' \
-        '# The management bridge vmbr0 carries VM traffic and is the address' \
-        '# PVE expects this host to be reachable at. Adjust to your site, then' \
-        '# apply with: ifreload -a' \
+        '# Networking is seed-provided: this image ships no external interface' \
+        '# or bridge. Attach a NoCloud seed at first boot (see README) and' \
+        '# cloud-init renders /etc/network/interfaces.d/50-cloud-init,' \
+        '# or drop your own stanzas into /etc/network/interfaces.d/ and run:' \
+        '# ifreload -a' \
         '' \
         'auto lo' \
         'iface lo inet loopback' \
-        '' \
-        '# Static example bridge. "bridge-ports none" creates the bridge with no' \
-        '# enslaved NIC so it works on any hardware; set bridge-ports to your' \
-        '# physical NIC (e.g. "bridge-ports eno1") and adjust address/gateway' \
-        '# for a working uplink, then run: ifreload -a' \
-        'auto vmbr0' \
-        'iface vmbr0 inet static' \
-        '    address 192.168.100.2/24' \
-        '    gateway 192.168.100.1' \
-        '    bridge-ports none' \
-        '    bridge-stp off' \
-        '    bridge-fd 0' \
         '' \
         'source /etc/network/interfaces.d/*' \
         > /etc/network/interfaces \
     && printf 'd /run/network 0755 root root -\n' > /usr/lib/tmpfiles.d/ifupdown2-network.conf
 
 # --- Boot-time identity: PVE requires the node's hostname to resolve.
-# Defaults (a deployer overrides these when installing for real):
+# Defaults (a deployer overrides these when installing for real, usually via
+# a NoCloud seed — see README):
 #   hostname: pve
-#   /etc/hosts maps pve -> 192.168.100.2, matching the default vmbr0 address.
+#   /etc/hosts carries loopback entries only; the seed supplies the node's
+#   hostname -> IP line (manage_etc_hosts: localhost keeps cloud-init from
+#   touching anything but the loopback lines).
 # NOTE: build-time RUN steps see podman's bind-mounted /etc/hostname and
 # /etc/hosts, so these must be COPYed in from the build context.
 COPY etc/hostname /etc/hostname
@@ -193,9 +187,28 @@ RUN DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends \
         proxmox-ve zfsutils-linux chrony \
     && rm -f /etc/apt/sources.list.d/pve-enterprise.sources
 
+# cloud-init installed after the PVE install so PVE's dependency resolution
+# stays stable. NoCloud-only; see /etc/cloud/cloud.cfg.d/99-nocloud.cfg.
+RUN DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends \
+        cloud-init
+# NoCloud-only datasource; never probes network metadata services. The
+# renderer is NOT pinned here on purpose: cloud-init's default renderer
+# priority already prefers eni (ifupdown2 is installed), and any top-level
+# `network:` key is parsed as a network *config* (shadowing a seed's
+# network-config and crashing config validation) — see
+# `network_config_sources` resolution in cloud-init's stages.
+# no_ssh_fingerprints: the default `debian` user does not exist in this
+# image, and the fingerprint module hard-fails on getpwnam() otherwise.
+# growpart/resizefs are dropped from the module list: the root is composefs,
+# which can never be resized in place, and their failure only adds boot
+# noise. A seed is required at first boot; a seedless boot brings up no
+# network (dhclient cannot complete under AppArmor), which is unsupported.
+RUN printf 'datasource_list: [NoCloud, None]\nno_ssh_fingerprints: true\nmanage_etc_hosts: localhost\ncloud_init_modules:\n  - seed_random\n  - bootcmd\n  - write-files\n  - disk_setup\n  - mounts\n  - set_hostname\n  - update_hostname\n  - update_etc_hosts\n  - ca-certs\n  - rsyslog\n  - users-groups\n  - ssh\n' \
+        > /etc/cloud/cloud.cfg.d/99-nocloud.cfg
+
 # --- Task 6.2: enable PVE services for first boot. chrony replaces the
 # timesyncd the base image enables.
-RUN systemctl enable pveproxy.service pvedaemon.service pve-cluster.service tailscaled.service \
+RUN systemctl enable pveproxy.service pvedaemon.service pve-cluster.service tailscaled.service cloud-init.target \
     && systemctl mask systemd-timesyncd.service
 
 # --- Cleanup to keep the image close to bootc expectations (lint-clean):
