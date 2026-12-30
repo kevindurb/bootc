@@ -60,12 +60,7 @@ Notes on what the build does and why:
 - `/var/lock → /run/lock`, `/var/mail → /var/spool/mail` and the various
   `/var` directories the packages expect are recreated so daemons
   (pvedaemon, pveproxy, dpkg, apt) work at runtime.
-- A local AppArmor override for `chronyd` (`/etc/apparmor.d/local/usr.sbin.chronyd`)
-  grants the disconnected-path notify/journal writes this kernel enforces;
-  without it chrony exits at startup (`Could not send notification to
-  $NOTIFY_SOCKET`).
-- chrony is enabled and `systemd-timesyncd` masked (Debian enables timesyncd
-  by default; two NTP clients are worse than one).
+- NTP comes from the base image's `systemd-timesyncd`; chrony is not installed.
 - The official Tailscale apt repo (`https://pkgs.tailscale.com/stable/debian`,
   `sid` suite — no trixie-specific packages exist and Tailscale's packages
   have no distro-specific dependencies) is added with its keyring pinned by
@@ -387,74 +382,19 @@ three times — once per seed scenario:_
 
 Notes from that testing, baked into the image and this doc:
 
-- `gateway4` (deprecated) is what the ENI renderer supports natively;
-  `routes:` renders as `post-up route add ...`, which cannot work — this
-  image ships no `net-tools`. The renderer's `bridge_fd: 0` output is dropped
-  (falsy values are skipped); `stp: false` renders correctly as
-  `bridge_stp off`.
-- cloud-init's default renderer order prefers `eni`, so no renderer pinning
-  is needed; pinning via `network: {renderers: [...]}` is actively harmful
-  (it is parsed as a network *config*) — do not add it.
-- `growpart`/`resizefs` cannot work on a composefs root and only logged
-  errors; both modules are removed from `cloud_init_modules` in the drop-in.
-- `ssh-authkey-fingerprints` hard-failed on the missing default `debian`
-  user; `no_ssh_fingerprints: true` in the drop-in avoids that fatal error.
+- The renderer behavior recorded above (gateway4 vs `routes:`, `stp: false`,
+  falsy-value dropping) and the drop-in's module choices
+  (`growpart`/`resizefs` removed, `no_ssh_fingerprints`) are the only
+  cloud-init specifics the image carries; the rationale is documented under
+  "Rendering notes" above. Do not add a renderer pin — it is parsed as a
+  network config.
 - Only arm64 was re-verified end-to-end locally; the weekly x86_64 boot
   CI leg exercises the same code path.
 
-A weekly automated boot test runs in CI (`.github/workflows/boottest.yml`,
-Sundays 10:30 UTC, plus manual dispatch): it installs
-`ghcr.io/kevindurb/proxmox-ve:latest` to a raw disk, boots it under QEMU,
-and asserts the common boot bar (multi-user boot, no failed units) plus the
-PVE-specific checks in `tests/boottest/proxmox-ve/verify.sh` (PVE kernel,
-`pveversion`, ZFS, and HTTP 200 from the web UI). The QEMU-network overlay
-lives in `tests/boottest/proxmox-ve/overlay/`.
-The boot test injects SSH keys via `bootc install --root-ssh-authorized-keys`
-and attaches **no** seed, booting the overlay variant (static NIC + cloud-init
-networking disabled); the seed path is verified manually (see below).
-
-### Historical: verification of the pre-rebase image (2026-12-21, superseded)
-
-Verified on the pre-rebase build (Debian unstable base), QEMU/KVM (OVMF, q35,
-4 vCPU, 8 GB RAM), booting the raw disk image produced by the commands in
-"Deploy / boot test" below (boot-tested via a throwaway test variant
-identical except for `/etc/network/interfaces` and `/etc/hosts` pointing at
-the QEMU NIC/subnet, and an SSH public key injected at install time via
-`--root-ssh-authorized-keys`):
-
-- `systemctl is-system-running` → `running`; `systemctl --failed` empty (cold boot)
-- `uname -r` → `7.0.14-35-pve` (exactly one `/usr/lib/modules/<kver>` tree)
-- `pveversion` → `pve-manager/9.3.1/4cbab754a7da645d (running kernel: 7.0.14-35-pve)`
-- `systemctl is-system-running`, `pveproxy`, `pvedaemon`, `pve-cluster`,
-  `pvestatd`, `pve-firewall`, `pve-ha-crm`, `pve-ha-lrm`, `spiceproxy`,
-  `chrony` all `active`
-- `modprobe zfs` succeeds; `zpool --version` → `zfs-2.4.4-pve1`
-- `/etc/pve` (pmxcfs) mounted as fuse
-- `ip link show vmbr0` → bridge present, UP
-- `https://localhost:8006/` returns HTTP 200 (PVE web UI; self-signed cert,
-  no validity requirement)
-- `apt-get update` works inside the guest; `dpkg -l` lists all PVE packages
-- `bootc container lint` exits 0
-
-Build command used for the verified image:
-
-```console
-$ sudo podman build -t localhost/proxmox-ve containers/proxmox-ve
-```
-
-Deploy/boot command used for the verified raw image (with test-only
-`--root-ssh-authorized-keys`; a real deployment would use the real key):
-
-```console
-$ fallocate -l 16G proxmox-ve.raw
-$ sudo podman run --rm --privileged --pid=host --net=host \
-    -v /dev:/dev -v /var/lib/containers:/var/lib/containers \
-    -v /var/tmp/proxmox-ve:/data localhost/proxmox-ve-boottest \
-    bootc install to-disk --composefs-backend --via-loopback /data/proxmox-ve.raw \
-      --filesystem ext4 --wipe --bootloader systemd \
-      --root-ssh-authorized-keys /data/test_key.pub \
-      --karg console=tty0 --karg console=ttyS0,115200n8
-```
-
-The production (non-test) image installs identically minus the
-`-boottest` tag and minus the key unless you want remote access.
+The weekly CI boot test (`.github/workflows/boottest.yml`, Sundays 10:30 UTC,
+plus manual dispatch) installs `:latest` to a raw disk, boots it under QEMU,
+and asserts the common boot bar plus the PVE-specific checks in
+`tests/boottest/proxmox-ve/verify.sh`. It attaches no seed; the overlay in
+`tests/boottest/proxmox-ve/overlay*/` supplies a static NIC config with
+cloud-init networking disabled. The seed path is verified manually (see
+above).
